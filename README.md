@@ -10,13 +10,21 @@
 
 ### English
 Adds an iOS-style Home Screen, App Library, widgets, video wallpapers, and a 3-button switcher bar to **LiveContainer**.
-* **Install:** Download `LCHomeScreen.dylib` from Releases -> Import to LiveContainer Modules -> Tap **Sign** -> Open Settings, tap the version info at the bottom 5 times, and enable **Load Tweaks to LiveContainer Itself** at the top -> Restart.
+
+* **Install:**
+  * **New Nightly SS+LC (UIAddOns):** Download `LCHomeScreen.dylib` from Releases -> Open Settings -> **Multitasking** -> Long-press **Maximize Multitask Window by Default** -> **Tweaks** -> **UIAddOns** -> Import `LCHomeScreen.dylib` -> Restart.
+  * **Older versions:** Import `LCHomeScreen.dylib` to LiveContainer Modules -> Tap **Sign** -> Open Settings, tap the version info at the bottom 5 times, and enable **Load Tweaks to LiveContainer Itself** at the top -> Restart.
 
 ### 简体中文
 为 **LiveContainer** 添加 iOS 风格主屏幕、App 资源库、小组件、视频壁纸和三键切换器。
-* **安装：** 从 Releases 下载 `LCHomeScreen.dylib` -> 导入 LiveContainer 模块 -> 点击 **Sign** -> 打开设置，连续点击最底部的版本信息 5 次，开启最顶部的 **Load Tweaks to LiveContainer Itself** -> 重启。
+
+* **安装：**
+  * **New Nightly SS+LC (UIAddOns)：** 从 Releases 下载 `LCHomeScreen.dylib` -> 打开设置 -> **多任务 (Multitasking)** -> 长按 **默认最大化多任务窗口 (Maximize Multitask Window by Default)** -> **插件 (Tweaks)** -> **UIAddOns** -> 导入 `LCHomeScreen.dylib` -> 重启。
+  * **旧版本：** 将 `LCHomeScreen.dylib` 导入 LiveContainer 模块 -> 点击 **Sign** -> 打开设置，连续点击最底部的版本信息 5 次，开启最顶部的 **Load Tweaks to LiveContainer Itself** -> 重启。
 
 ### 日本語
 **LiveContainer** に iOS 風ホーム画面、アプリライブラリ、ウィジェット、動画壁紙、3ボタンナビ＆スイッチャーを追加する Tweak です。
-* **導入：** Releases から `LCHomeScreen.dylib` をダウンロード -> LiveContainer のモジュールにインポート -> **Sign** をタップ -> 設定から一番下のバージョン情報を5回タップし、一番上の **Load Tweaks to LiveContainer Itself** をオン -> 再起動。
 
+* **導入：**
+  * **New Nightly SS+LC (UIAddOns)：** Releases から `LCHomeScreen.dylib` をダウンロード -> 設定 -> **マルチタスク** -> **デフォルトでマルチタスクウインドウを最大化** を長押し -> **調整 (Tweaks)** -> **UIAddOns** -> dylib をインポート -> 再起動。
+  * **旧バージョン：** `LCHomeScreen.dylib` を LiveContainer のモジュールにインポート -> **Sign** をタップ -> 設定から一番下のバージョン情報を5回タップし、一番上の **Load Tweaks to LiveContainer Itself** をオン -> 再起動。
