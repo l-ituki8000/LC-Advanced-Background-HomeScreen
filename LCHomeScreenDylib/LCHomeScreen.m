@@ -1,4 +1,4 @@
-// LCHomeScreen 0.10 - LiveContainer にホーム画面 / アプリライブラリ / スイッチャーを追加する Tweak
+// LCHomeScreen 0.11.1 - LiveContainer にホーム画面 / アプリライブラリ / スイッチャーを追加する Tweak
 // 本体プロセスでのみ動作する。
 // 重要: 独自の UIWindow や子 ViewController は作らない。LiveContainer は
 // 「最初のウィンドウの rootViewController」をアプリ窓の親にするため、別ウィンドウを
@@ -27,6 +27,132 @@ static NSString *const kVideo = @"LCHSVideo";   // Documents 内の動画壁紙�
 static NSString *const kPad = @"LCHSBottomPad3"; // アプリに伝える下の余白の増減
 static NSString *const kSettingsID = @"@settings";
 static NSString *const kMultiKey = @"LCLaunchInMultitaskMode"; // LiveContainer 本体の設定キー
+static NSString *const kLang = @"LCHSLanguage";      // @"ja" / @"en" / @"zh-Hans"(未設定ならシステム言語)
+static NSString *const kBarOffset = @"LCHSBarOffset"; // 下部バーのオフセット(pt、正で上へ)
+static NSString *const kLaunchHome = @"LCHSLaunchToHome"; // 起動時に独自ホームを開く
+static NSString *const kLangChanged = @"LCHSLanguageChanged";
+static NSString *const kBarChanged = @"LCHSBarOffsetChanged";
+
+static NSString *LCHSLanguage(void) {
+    NSString *v = [UD stringForKey:kLang];
+    if ([@[@"ja", @"en", @"zh-Hans"] containsObject:v]) return v;
+    NSString *sys = NSLocale.preferredLanguages.firstObject.lowercaseString ?: @"";
+    if ([sys hasPrefix:@"zh"]) return @"zh-Hans";
+    if ([sys hasPrefix:@"en"]) return @"en";
+    return @"ja";
+}
+static NSString *LCHSLanguageName(void) {
+    return @{@"ja": @"日本語", @"en": @"English", @"zh-Hans": @"简体中文"}[LCHSLanguage()];
+}
+static NSString *LCHSLocaleID(void) {
+    return @{@"ja": @"ja_JP", @"en": @"en_US", @"zh-Hans": @"zh_CN"}[LCHSLanguage()];
+}
+// 日本語の原文をキーに引く。訳が無いものは原文のまま出す
+static NSString *LCHSLocalize(NSString *ja) {
+    static NSDictionary *en, *zh;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{
+        en = @{
+            @"ゲーム": @"Games", @"ソーシャル": @"Social", @"エンターテインメント": @"Entertainment",
+            @"クリエイティビティ": @"Creativity", @"仕事効率化とファイナンス": @"Productivity & Finance",
+            @"情報と読書": @"Information & Reading", @"ユーティリティ": @"Utilities", @"旅行": @"Travel",
+            @"ショッピングとライフ": @"Shopping & Lifestyle", @"その他": @"Other",
+            @"ホームから削除": @"Remove from Home", @"時計": @"Clock", @"カレンダー": @"Calendar",
+            @"バッテリー": @"Battery", @"ストレージ": @"Storage", @"写真": @"Photos",
+            @"M月d日(E)": @"MMM d (E)", @"yyyy年M月": @"MMMM yyyy",
+            @"充電中": @"Charging", @"満充電": @"Fully Charged", @"バッテリー駆動": @"On Battery",
+            @"空き / 全%.0fGB": @"%.0fGB free", @"タップして選ぶ": @"Tap to choose",
+            @"削除": @"Delete", @"不明": @"Unknown", @"未作成": @"Not created",
+            @"Bundle ID: %@\nバージョン: %@ (%@)\n最小iOS: %@\nデータUUID: %@\nフォルダ: %@\nカテゴリ: %@":
+                @"Bundle ID: %@\nVersion: %@ (%@)\nMinimum iOS: %@\nData UUID: %@\nFolder: %@\nCategory: %@",
+            @"Bundle ID をコピー": @"Copy Bundle ID", @"すべてコピー": @"Copy All", @"閉じる": @"Close",
+            @"ホーム設定": @"Home Settings", @"完了": @"Done",
+            @"🔍 アプリライブラリ": @"🔍 App Library", @"ウィジェットや IPA を追加": @"Add Widget or IPA",
+            @"アプリの起動と表示": @"App Launch & Display", @"すべてマルチタスクで開く": @"Open All in Multitasking",
+            @"最大化して開く": @"Open Maximized", @"Dock と上部バーを隠す": @"Hide Dock & Top Bar",
+            @"アプリ下の余白": @"App Bottom Padding", @"詰める": @"Compact", @"標準": @"Standard", @"広め": @"Roomy",
+            @"アプリの下のメニューの位置を調整します。": @"Adjusts the position of the app's bottom menus.",
+            @"ホーム画面": @"Home Screen", @"起動時にこの画面を開く": @"Open This Screen on Launch",
+            @"次回 LiveContainer を起動した時に、このホーム画面から始まります。": @"LiveContainer will start on this home screen next time it launches.",
+            @"ホーム画面を編集": @"Edit Home Screen",
+            @"ウィジェットを追加": @"Add Widget", @"削除したアプリを戻す": @"Restore Removed Apps",
+            @"壁紙": @"Wallpaper",
+            @"動画は音なしでループし、つなぎ目は1秒ずつフェードします。": @"Videos loop silently with a 1-second crossfade.",
+            @"写真を選ぶ": @"Choose Photo", @"動画を選ぶ": @"Choose Video",
+            @"標準の壁紙に戻す": @"Reset to Default Wallpaper",
+            @"IPA をインポート": @"Import IPA", @"LiveContainer の画面を開く": @"Open LiveContainer",
+            @"下部バーと言語": @"Bottom Bar & Language", @"下部バーのオフセット": @"Bottom Bar Offset",
+            @"言語": @"Language",
+            @"追加": @"Add", @"キャンセル": @"Cancel", @"フォルダ": @"Folder", @"フォルダ名": @"Folder Name",
+            @"保存": @"Save", @"フォルダに入れる": @"Add to Folder", @"新規フォルダ": @"New Folder",
+            @"一緒に入れるアプリ": @"App to Add Together", @"サイズを変更": @"Change Size",
+            @"ウィジェットを削除": @"Delete Widget", @"名前を変更": @"Rename",
+            @"フォルダを解除": @"Ungroup Folder", @"アプリ情報 (Bundle ID)": @"App Info (Bundle ID)",
+            @"ホーム画面から削除": @"Remove from Home Screen", @"署名に失敗しました": @"Signing failed",
+            @"%@ を開く": @"Open %@", @"失敗しました": @"Failed", @"最近追加した項目": @"Recently Added",
+            @"%@をすべて表示": @"Show all %@", @"フォルダ名を変更": @"Rename Folder",
+            @"フォルダから出す": @"Remove from Folder", @"ホーム画面に追加": @"Add to Home Screen",
+            @"Dock に追加": @"Add to Dock", @"動画の壁紙": @"Video Wallpaper",
+            @"写真ライブラリから": @"From Photo Library", @"ファイルから": @"From Files",
+            @"動画を読み込めませんでした": @"Could not load the video",
+            @"戻る": @"Back", @"ホーム": @"Home", @"アプリスイッチャー": @"App Switcher",
+            @"独自ホームに切り替え": @"Switch to Custom Home",
+            @"起動中のアプリはありません": @"No running apps",
+        };
+        zh = @{
+            @"ゲーム": @"游戏", @"ソーシャル": @"社交", @"エンターテインメント": @"娱乐",
+            @"クリエイティビティ": @"创意", @"仕事効率化とファイナンス": @"效率与财务",
+            @"情報と読書": @"信息与阅读", @"ユーティリティ": @"实用工具", @"旅行": @"旅行",
+            @"ショッピングとライフ": @"购物与生活", @"その他": @"其他",
+            @"ホームから削除": @"从主屏幕移除", @"時計": @"时钟", @"カレンダー": @"日历",
+            @"バッテリー": @"电池", @"ストレージ": @"存储空间", @"写真": @"照片",
+            @"M月d日(E)": @"M月d日(E)", @"yyyy年M月": @"yyyy年M月",
+            @"充電中": @"充电中", @"満充電": @"已充满", @"バッテリー駆動": @"电池供电",
+            @"空き / 全%.0fGB": @"可用 %.0fGB", @"タップして選ぶ": @"点按选择",
+            @"削除": @"删除", @"不明": @"未知", @"未作成": @"未创建",
+            @"Bundle ID: %@\nバージョン: %@ (%@)\n最小iOS: %@\nデータUUID: %@\nフォルダ: %@\nカテゴリ: %@":
+                @"Bundle ID: %@\n版本: %@ (%@)\n最低 iOS: %@\n数据 UUID: %@\n文件夹: %@\n类别: %@",
+            @"Bundle ID をコピー": @"复制 Bundle ID", @"すべてコピー": @"全部复制", @"閉じる": @"关闭",
+            @"ホーム設定": @"主屏幕设置", @"完了": @"完成",
+            @"🔍 アプリライブラリ": @"🔍 App 资源库", @"ウィジェットや IPA を追加": @"添加小组件或 IPA",
+            @"アプリの起動と表示": @"应用启动与显示", @"すべてマルチタスクで開く": @"全部以多任务打开",
+            @"最大化して開く": @"最大化打开", @"Dock と上部バーを隠す": @"隐藏 Dock 与顶部栏",
+            @"アプリ下の余白": @"应用底部间距", @"詰める": @"紧凑", @"標準": @"标准", @"広め": @"宽松",
+            @"アプリの下のメニューの位置を調整します。": @"调整应用底部菜单的位置。",
+            @"ホーム画面": @"主屏幕", @"起動時にこの画面を開く": @"启动时打开此画面",
+            @"次回 LiveContainer を起動した時に、このホーム画面から始まります。": @"下次启动 LiveContainer 时将直接进入此主屏幕。",
+            @"ホーム画面を編集": @"编辑主屏幕",
+            @"ウィジェットを追加": @"添加小组件", @"削除したアプリを戻す": @"恢复已移除的应用",
+            @"壁紙": @"壁纸",
+            @"動画は音なしでループし、つなぎ目は1秒ずつフェードします。": @"视频将静音循环，衔接处以 1 秒淡入淡出。",
+            @"写真を選ぶ": @"选择照片", @"動画を選ぶ": @"选择视频",
+            @"標準の壁紙に戻す": @"恢复默认壁纸",
+            @"IPA をインポート": @"导入 IPA", @"LiveContainer の画面を開く": @"打开 LiveContainer",
+            @"下部バーと言語": @"底部栏与语言", @"下部バーのオフセット": @"底部栏偏移",
+            @"言語": @"语言",
+            @"追加": @"添加", @"キャンセル": @"取消", @"フォルダ": @"文件夹", @"フォルダ名": @"文件夹名称",
+            @"保存": @"存储", @"フォルダに入れる": @"加入文件夹", @"新規フォルダ": @"新建文件夹",
+            @"一緒に入れるアプリ": @"要一起加入的应用", @"サイズを変更": @"更改大小",
+            @"ウィジェットを削除": @"删除小组件", @"名前を変更": @"重命名",
+            @"フォルダを解除": @"解散文件夹", @"アプリ情報 (Bundle ID)": @"应用信息 (Bundle ID)",
+            @"ホーム画面から削除": @"从主屏幕移除", @"署名に失敗しました": @"签名失败",
+            @"%@ を開く": @"打开 %@", @"失敗しました": @"失败", @"最近追加した項目": @"最近添加",
+            @"%@をすべて表示": @"显示全部 %@", @"フォルダ名を変更": @"重命名文件夹",
+            @"フォルダから出す": @"移出文件夹", @"ホーム画面に追加": @"添加到主屏幕",
+            @"Dock に追加": @"添加到 Dock", @"動画の壁紙": @"视频壁纸",
+            @"写真ライブラリから": @"从照片图库", @"ファイルから": @"从文件",
+            @"動画を読み込めませんでした": @"无法加载视频",
+            @"戻る": @"返回", @"ホーム": @"主屏幕", @"アプリスイッチャー": @"应用切换器",
+            @"独自ホームに切り替え": @"切换到自定义主屏幕",
+            @"起動中のアプリはありません": @"没有正在运行的应用",
+        };
+    });
+    NSString *lang = LCHSLanguage();
+    if ([lang isEqualToString:@"en"]) return en[ja] ?: ja;
+    if ([lang isEqualToString:@"zh-Hans"]) return zh[ja] ?: ja;
+    return ja;
+}
+#define L(x) LCHSLocalize(x)
 
 @interface NSObject (LCHSPrivate)
 + (NSURL *)appGroupPath;
@@ -52,6 +178,9 @@ static NSString *LCHSDocs(void) {
 
 // ボタンは画面の一番下に置く。インジケータがある端末でも、その分を丸ごと持ち上げず少し高くするだけ
 static CGFloat LCHSBarHeight(UIWindow *w) { return w.safeAreaInsets.bottom > 0 ? 46 : 42; }
+static NSInteger LCHSBarOffsetValue(void) { return MAX(-20, MIN(40, [UD integerForKey:kBarOffset])); }
+// バーが占める高さ(オフセット込み)。ホーム/設定/スイッチャー/最大化窓はこの上で終わる
+static CGFloat LCHSBarReserved(UIWindow *w) { return MAX(16, LCHSBarHeight(w) + LCHSBarOffsetValue()); }
 
 static UIViewController *LCHSTopVC(UIView *v) {
     UIViewController *c = v.window.rootViewController;
@@ -139,15 +268,15 @@ static NSString *LCHSCategory(NSDictionary *info) {
     NSString *c = [info[@"LSApplicationCategoryType"] description].lowercaseString ?: @"";
     NSString *b = [info[@"CFBundleIdentifier"] description].lowercaseString ?: @"";
     NSArray *table = @[
-        @[@"ゲーム", @[@"games"]],
-        @[@"ソーシャル", @[@"social", @"twitter", @"tweetie", @"line", @"discord", @"telegram", @"instagram", @"reddit", @"simplex", @"session"]],
-        @[@"エンターテインメント", @[@"entertainment", @"music", @"youtube", @"netflix", @"spotify"]],
-        @[@"クリエイティビティ", @[@"photo", @"video", @"graphics"]],
-        @[@"仕事効率化とファイナンス", @[@"productivity", @"finance", @"business"]],
-        @[@"情報と読書", @[@"news", @"books", @"reference", @"education"]],
-        @[@"ユーティリティ", @[@"utilities", @"developer", @"browser", @"firefox", @"filza"]],
-        @[@"旅行", @[@"travel", @"navigation", @"weather"]],
-        @[@"ショッピングとライフ", @[@"shopping", @"food", @"lifestyle", @"health", @"sports"]],
+        @[L(@"ゲーム"), @[@"games"]],
+        @[L(@"ソーシャル"), @[@"social", @"twitter", @"tweetie", @"line", @"discord", @"telegram", @"instagram", @"reddit", @"simplex", @"session"]],
+        @[L(@"エンターテインメント"), @[@"entertainment", @"music", @"youtube", @"netflix", @"spotify"]],
+        @[L(@"クリエイティビティ"), @[@"photo", @"video", @"graphics"]],
+        @[L(@"仕事効率化とファイナンス"), @[@"productivity", @"finance", @"business"]],
+        @[L(@"情報と読書"), @[@"news", @"books", @"reference", @"education"]],
+        @[L(@"ユーティリティ"), @[@"utilities", @"developer", @"browser", @"firefox", @"filza"]],
+        @[L(@"旅行"), @[@"travel", @"navigation", @"weather"]],
+        @[L(@"ショッピングとライフ"), @[@"shopping", @"food", @"lifestyle", @"health", @"sports"]],
     ];
     // まず Info.plist のカテゴリ、無ければ bundle ID から推測
     for (NSString *s in @[c, b]) {
@@ -158,7 +287,7 @@ static NSString *LCHSCategory(NSDictionary *info) {
                 else if ([s containsString:k]) return row[0];
             }
     }
-    return @"その他";
+    return L(@"その他");
 }
 
 static NSArray<LCHSApp *> *LCHSScanApps(void) {
@@ -229,7 +358,7 @@ static void LCHSJiggle(UIView *v, BOOL on, CGFloat angle) {
     _minus = [UIButton buttonWithType:UIButtonTypeSystem];
     [_minus setImage:[UIImage systemImageNamed:@"minus.circle.fill"] forState:UIControlStateNormal];
     _minus.tintColor = [UIColor colorWithWhite:0.9 alpha:1];
-    _minus.accessibilityLabel = @"ホームから削除";
+    _minus.accessibilityLabel = L(@"ホームから削除");
     _minus.hidden = YES;
     [_minus addTarget:t action:a forControlEvents:UIControlEventTouchUpInside];
     [self addSubview:_minus];
@@ -291,7 +420,7 @@ static void LCHSJiggle(UIView *v, BOOL on, CGFloat angle) {
 @end
 
 static NSString *LCHSWidgetName(NSString *type) {
-    return @{@"clock": @"時計", @"date": @"カレンダー", @"battery": @"バッテリー", @"storage": @"ストレージ", @"photo": @"写真"}[type] ?: type;
+    return @{@"clock": L(@"時計"), @"date": L(@"カレンダー"), @"battery": L(@"バッテリー"), @"storage": L(@"ストレージ"), @"photo": L(@"写真")}[type] ?: type;
 }
 
 // ID は "@w:種類:サイズ(S/M):番号"
@@ -339,31 +468,32 @@ static NSString *LCHSWidgetName(NSString *type) {
 }
 - (NSString *)photoPath { return [LCHSDocs() stringByAppendingPathComponent:@"LCHomeScreen-widgetphoto.jpg"]; }
 - (void)refresh {
+    self.accessibilityLabel = LCHSWidgetName(_type);
     NSDateFormatter *f = [NSDateFormatter new];
-    f.locale = [NSLocale localeWithLocaleIdentifier:@"ja_JP"];
+    f.locale = [NSLocale localeWithLocaleIdentifier:LCHSLocaleID()];
     _title.text = LCHSWidgetName(_type);
     if ([_type isEqualToString:@"clock"]) {
         f.dateFormat = @"H:mm"; _main.text = [f stringFromDate:NSDate.date];
-        f.dateFormat = @"M月d日(E)"; _sub.text = [f stringFromDate:NSDate.date];
+        f.dateFormat = L(@"M月d日(E)"); _sub.text = [f stringFromDate:NSDate.date];
     } else if ([_type isEqualToString:@"date"]) {
         f.dateFormat = @"EEEE"; _title.text = [f stringFromDate:NSDate.date];
         f.dateFormat = @"d"; _main.text = [f stringFromDate:NSDate.date];
-        f.dateFormat = @"yyyy年M月"; _sub.text = [f stringFromDate:NSDate.date];
+        f.dateFormat = L(@"yyyy年M月"); _sub.text = [f stringFromDate:NSDate.date];
     } else if ([_type isEqualToString:@"battery"]) {
         UIDevice *d = UIDevice.currentDevice;
         d.batteryMonitoringEnabled = YES;
         _main.text = d.batteryLevel < 0 ? @"--" : [NSString stringWithFormat:@"%d%%", (int)lroundf(d.batteryLevel * 100)];
-        _sub.text = d.batteryState == UIDeviceBatteryStateCharging ? @"充電中" : d.batteryState == UIDeviceBatteryStateFull ? @"満充電" : @"バッテリー駆動";
+        _sub.text = d.batteryState == UIDeviceBatteryStateCharging ? L(@"充電中") : d.batteryState == UIDeviceBatteryStateFull ? L(@"満充電") : L(@"バッテリー駆動");
     } else if ([_type isEqualToString:@"storage"]) {
         NSDictionary *a = [NSFileManager.defaultManager attributesOfFileSystemForPath:NSHomeDirectory() error:nil];
         double freeB = [a[NSFileSystemFreeSize] doubleValue], total = [a[NSFileSystemSize] doubleValue];
         _main.text = [NSString stringWithFormat:@"%.0fGB", freeB / 1e9];
-        _sub.text = [NSString stringWithFormat:@"空き / 全%.0fGB", total / 1e9];
+        _sub.text = [NSString stringWithFormat:L(@"空き / 全%.0fGB"), total / 1e9];
     } else {
         if (!_photo.image) _photo.image = [UIImage imageWithContentsOfFile:self.photoPath];
-        _title.text = _photo.image ? @"" : @"写真";
+        _title.text = _photo.image ? @"" : L(@"写真");
         _main.text = _photo.image ? @"" : @"＋";
-        _sub.text = _photo.image ? @"" : @"タップして選ぶ";
+        _sub.text = _photo.image ? @"" : L(@"タップして選ぶ");
     }
 }
 - (void)layoutSubviews {
@@ -403,7 +533,7 @@ static NSString *LCHSWidgetName(NSString *type) {
         UIButton *b = [UIButton buttonWithType:UIButtonTypeSystem];
         b.frame = CGRectMake(0, 46 * i, w, 46);
         [b setTitle:titles[i] forState:UIControlStateNormal];
-        b.tintColor = [titles[i] containsString:@"削除"] ? UIColor.systemRedColor : UIColor.labelColor;
+        b.tintColor = [titles[i] containsString:L(@"削除")] ? UIColor.systemRedColor : UIColor.labelColor;
         void (^act)(void) = actions[i];
         [b addAction:[UIAction actionWithHandler:^(UIAction *x) { [me removeFromSuperview]; act(); }] forControlEvents:UIControlEventTouchUpInside];
         [panel.contentView addSubview:b];
@@ -421,14 +551,14 @@ static NSString *LCHSWidgetName(NSString *type) {
 static void LCHSShowInfo(LCHSApp *app, UIView *from) {
     NSDictionary *info = [NSDictionary dictionaryWithContentsOfFile:[app.path stringByAppendingPathComponent:@"Info.plist"]];
     NSDictionary *lc = [NSDictionary dictionaryWithContentsOfFile:[app.path stringByAppendingPathComponent:@"LCAppInfo.plist"]];
-    NSString *bid = lc[@"LCOrignalBundleIdentifier"] ?: info[@"CFBundleIdentifier"] ?: @"不明";
-    NSString *msg = [NSString stringWithFormat:@"Bundle ID: %@\nバージョン: %@ (%@)\n最小iOS: %@\nデータUUID: %@\nフォルダ: %@\nカテゴリ: %@",
+    NSString *bid = lc[@"LCOrignalBundleIdentifier"] ?: info[@"CFBundleIdentifier"] ?: L(@"不明");
+    NSString *msg = [NSString stringWithFormat:L(@"Bundle ID: %@\nバージョン: %@ (%@)\n最小iOS: %@\nデータUUID: %@\nフォルダ: %@\nカテゴリ: %@"),
         bid, info[@"CFBundleShortVersionString"] ?: @"-", info[@"CFBundleVersion"] ?: @"-", info[@"MinimumOSVersion"] ?: @"-",
-        lc[@"LCDataUUID"] ?: @"未作成", app.folder, app.category];
+        lc[@"LCDataUUID"] ?: L(@"未作成"), app.folder, app.category];
     UIAlertController *al = [UIAlertController alertControllerWithTitle:app.name message:msg preferredStyle:UIAlertControllerStyleAlert];
-    [al addAction:[UIAlertAction actionWithTitle:@"Bundle ID をコピー" style:UIAlertActionStyleDefault handler:^(UIAlertAction *a) { UIPasteboard.generalPasteboard.string = bid; }]];
-    [al addAction:[UIAlertAction actionWithTitle:@"すべてコピー" style:UIAlertActionStyleDefault handler:^(UIAlertAction *a) { UIPasteboard.generalPasteboard.string = msg; }]];
-    [al addAction:[UIAlertAction actionWithTitle:@"閉じる" style:UIAlertActionStyleCancel handler:nil]];
+    [al addAction:[UIAlertAction actionWithTitle:L(@"Bundle ID をコピー") style:UIAlertActionStyleDefault handler:^(UIAlertAction *a) { UIPasteboard.generalPasteboard.string = bid; }]];
+    [al addAction:[UIAlertAction actionWithTitle:L(@"すべてコピー") style:UIAlertActionStyleDefault handler:^(UIAlertAction *a) { UIPasteboard.generalPasteboard.string = msg; }]];
+    [al addAction:[UIAlertAction actionWithTitle:L(@"閉じる") style:UIAlertActionStyleCancel handler:nil]];
     [LCHSTopVC(from) presentViewController:al animated:YES completion:nil];
 }
 
@@ -453,14 +583,22 @@ static UIImage *LCHSBadge(NSString *symbol, UIColor *color) {
 - (void)openFrom:(CGRect)rect in:(UIView *)host;
 - (void)close;
 - (void)reload;
+- (void)refreshLanguage;
 @end
 @implementation LCHSSettings {
     UITableView *_table;
-    UILabel *_navTitle;
+    UILabel *_navTitle, *_nameLabel;
+    UIButton *_doneButton;
+}
+- (void)refreshLanguage {
+    _nameLabel.text = L(@"ホーム設定");
+    _navTitle.text = L(@"ホーム設定");
+    [_doneButton setTitle:L(@"完了") forState:UIControlStateNormal];
+    [self reload];
 }
 - (void)openFrom:(CGRect)rect in:(UIView *)host {
     CGRect full = host.bounds;
-    full.size.height -= LCHSBarHeight((UIWindow *)host);
+    full.size.height -= LCHSBarReserved((UIWindow *)host);
     self.frame = full;
     self.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
     self.backgroundColor = UIColor.systemGroupedBackgroundColor;
@@ -479,12 +617,13 @@ static UIImage *LCHSBadge(NSString *symbol, UIColor *color) {
     icon.clipsToBounds = YES;
     icon.autoresizingMask = UIViewAutoresizingFlexibleLeftMargin | UIViewAutoresizingFlexibleRightMargin;
     UILabel *name = [[UILabel alloc] initWithFrame:CGRectMake(0, 88, W, 34)];
-    name.text = @"ホーム設定";
+    _nameLabel = name;
+    name.text = L(@"ホーム設定");
     name.font = [UIFont systemFontOfSize:28 weight:UIFontWeightBold];
     name.textAlignment = NSTextAlignmentCenter;
     name.autoresizingMask = UIViewAutoresizingFlexibleWidth;
     UILabel *sub = [[UILabel alloc] initWithFrame:CGRectMake(0, 122, W, 20)];
-    sub.text = @"LCHomeScreen 0.10";
+    sub.text = @"LCHomeScreen 0.11.1";
     sub.font = [UIFont systemFontOfSize:13];
     sub.textColor = UIColor.secondaryLabelColor;
     sub.textAlignment = NSTextAlignmentCenter;
@@ -496,16 +635,17 @@ static UIImage *LCHSBadge(NSString *symbol, UIColor *color) {
     [self addSubview:_table];
 
     _navTitle = [[UILabel alloc] initWithFrame:CGRectMake(80, top, W - 160, 44)];
-    _navTitle.text = @"ホーム設定";
+    _navTitle.text = L(@"ホーム設定");
     _navTitle.font = [UIFont systemFontOfSize:17 weight:UIFontWeightSemibold];
     _navTitle.textAlignment = NSTextAlignmentCenter;
     _navTitle.autoresizingMask = UIViewAutoresizingFlexibleWidth;
     _navTitle.alpha = 0; // 大きい見出しが隠れたら出す
     [self addSubview:_navTitle];
     UIButton *done = [UIButton buttonWithType:UIButtonTypeSystem];
+    _doneButton = done;
     done.frame = CGRectMake(W - 72, top + 4, 60, 36);
     done.autoresizingMask = UIViewAutoresizingFlexibleLeftMargin;
-    [done setTitle:@"完了" forState:UIControlStateNormal];
+    [done setTitle:L(@"完了") forState:UIControlStateNormal];
     done.titleLabel.font = [UIFont systemFontOfSize:17 weight:UIFontWeightSemibold];
     [done addTarget:self action:@selector(close) forControlEvents:UIControlEventTouchUpInside];
     [self addSubview:done];
@@ -557,7 +697,32 @@ static UIImage *LCHSBadge(NSString *symbol, UIColor *color) {
     c.textLabel.minimumScaleFactor = 0.7;
     c.imageView.image = LCHSBadge(r[1], r[2]);
     if (r.count > 4) c.detailTextLabel.text = ((NSString *(^)(void))r[4])();
-    if ([r[3] isKindOfClass:NSString.class]) {
+    if ([r[3] isEqual:@"@barOffset"]) {
+        // − 値 + のステッパー(1pt刻み)。変えたら即バーへ反映する
+        UIView *box = [[UIView alloc] initWithFrame:CGRectMake(0, 0, 168, 32)];
+        UILabel *value = [[UILabel alloc] initWithFrame:CGRectMake(0, 0, 58, 32)];
+        value.textAlignment = NSTextAlignmentRight;
+        value.font = [UIFont monospacedDigitSystemFontOfSize:15 weight:UIFontWeightMedium];
+        value.textColor = UIColor.secondaryLabelColor;
+        value.text = [NSString stringWithFormat:@"%+ldpt", (long)LCHSBarOffsetValue()];
+        UIStepper *stepper = [[UIStepper alloc] initWithFrame:CGRectMake(66, 0, 94, 32)];
+        stepper.minimumValue = -20;
+        stepper.maximumValue = 40;
+        stepper.stepValue = 1;
+        stepper.value = LCHSBarOffsetValue();
+        stepper.accessibilityLabel = L(@"下部バーのオフセット");
+        __weak UILabel *wv = value;
+        [stepper addAction:[UIAction actionWithHandler:^(UIAction *a) {
+            NSInteger v = (NSInteger)((UIStepper *)a.sender).value;
+            [UD setInteger:v forKey:kBarOffset];
+            wv.text = [NSString stringWithFormat:@"%+ldpt", (long)v];
+            [NSNotificationCenter.defaultCenter postNotificationName:kBarChanged object:nil];
+        }] forControlEvents:UIControlEventValueChanged];
+        [box addSubview:value];
+        [box addSubview:stepper];
+        c.accessoryView = box;
+        c.selectionStyle = UITableViewCellSelectionStyleNone;
+    } else if ([r[3] isKindOfClass:NSString.class]) {
         UISwitch *sw = [UISwitch new];
         NSString *key = r[3];
         sw.on = [UD boolForKey:key];
@@ -681,7 +846,7 @@ static UIImage *LCHSBadge(NSString *symbol, UIColor *color) {
 
     _library = [UIView new];
     _search = [UITextField new];
-    _search.attributedPlaceholder = [[NSAttributedString alloc] initWithString:@"🔍 アプリライブラリ"
+    _search.attributedPlaceholder = [[NSAttributedString alloc] initWithString:L(@"🔍 アプリライブラリ")
         attributes:@{NSForegroundColorAttributeName: [UIColor colorWithWhite:1 alpha:0.85]}];
     _search.textColor = UIColor.whiteColor;
     _search.textAlignment = NSTextAlignmentCenter;
@@ -702,7 +867,7 @@ static UIImage *LCHSBadge(NSString *symbol, UIColor *color) {
     [_pages addSubview:_library];
 
     _done = [UIButton buttonWithType:UIButtonTypeSystem];
-    [_done setTitle:@"完了" forState:UIControlStateNormal];
+    [_done setTitle:L(@"完了") forState:UIControlStateNormal];
     _done.titleLabel.font = [UIFont systemFontOfSize:15 weight:UIFontWeightSemibold];
     _done.tintColor = UIColor.whiteColor;
     _done.backgroundColor = [UIColor colorWithWhite:0 alpha:0.45];
@@ -716,7 +881,7 @@ static UIImage *LCHSBadge(NSString *symbol, UIColor *color) {
     _add.tintColor = UIColor.whiteColor;
     _add.backgroundColor = [UIColor colorWithWhite:0 alpha:0.45];
     _add.layer.cornerRadius = 16;
-    _add.accessibilityLabel = @"ウィジェットや IPA を追加";
+    _add.accessibilityLabel = L(@"ウィジェットや IPA を追加");
     _add.hidden = YES;
     [_add addTarget:self action:@selector(addWidget) forControlEvents:UIControlEventTouchUpInside];
     [self addSubview:_add];
@@ -764,60 +929,103 @@ static UIImage *LCHSBadge(NSString *symbol, UIColor *color) {
         if ([v isKindOfClass:LCHSWidget.class]) [(LCHSWidget *)v refresh];
 }
 
+- (NSArray<NSDictionary *> *)settingsSectionsFor:(LCHSSettings *)st {
+    __weak typeof(self) me = self;
+    __weak LCHSSettings *ws = st;
+    NSString *(^pad)(void) = ^NSString *{
+        NSInteger p = [UD integerForKey:kPad];
+        return p < 0 ? L(@"詰める") : p > 0 ? L(@"広め") : L(@"標準");
+    };
+    return @[
+        @{@"header": L(@"アプリの起動と表示"), @"rows": @[
+            @[L(@"すべてマルチタスクで開く"), @"square.stack.fill", UIColor.systemBlueColor, kForce],
+            @[L(@"最大化して開く"), @"arrow.up.left.and.arrow.down.right", UIColor.systemGreenColor, kMaxKey],
+            @[L(@"Dock と上部バーを隠す"), @"dock.rectangle", UIColor.systemIndigoColor, kHideDock],
+            @[L(@"アプリ下の余白"), @"arrow.up.and.down", UIColor.systemGrayColor, ^{ [me pickBottomPad:^{ [ws reload]; }]; }, pad]]},
+        @{@"header": L(@"下部バーと言語"), @"rows": @[
+            @[L(@"下部バーのオフセット"), @"slider.horizontal.3", UIColor.systemTealColor, @"@barOffset"],
+            @[L(@"言語"), @"globe", UIColor.systemBlueColor, ^{ [me pickLanguage:ws]; }, ^{ return LCHSLanguageName(); }]]},
+        @{@"header": L(@"ホーム画面"), @"footer": L(@"次回 LiveContainer を起動した時に、このホーム画面から始まります。"), @"rows": @[
+            @[L(@"起動時にこの画面を開く"), @"house.fill", UIColor.systemBlueColor, kLaunchHome],
+            @[L(@"ホーム画面を編集"), @"apps.iphone", UIColor.systemPurpleColor, ^{ [ws close]; [me beginEditingHome]; }],
+            @[L(@"ウィジェットを追加"), @"square.grid.2x2.fill", UIColor.systemTealColor, ^{ [ws close]; [me beginEditingHome]; [me addWidget]; }],
+            @[L(@"削除したアプリを戻す"), @"arrow.uturn.backward", UIColor.systemOrangeColor, ^{ [UD removeObjectForKey:kRemoved]; [me reload]; [ws close]; }]]},
+        @{@"header": L(@"壁紙"), @"footer": L(@"動画は音なしでループし、つなぎ目は1秒ずつフェードします。"), @"rows": @[
+            @[L(@"写真を選ぶ"), @"photo.fill", UIColor.systemCyanColor, ^{ [me pickWallpaper]; }],
+            @[L(@"動画を選ぶ"), @"film.fill", UIColor.systemPinkColor, ^{ [me pickVideo]; }],
+            @[L(@"標準の壁紙に戻す"), @"trash.fill", UIColor.systemRedColor, ^{ [me resetWallpaper]; }]]},
+        @{@"header": @"LiveContainer", @"rows": @[
+            @[L(@"IPA をインポート"), @"square.and.arrow.down.fill", UIColor.systemBlueColor, ^{ [ws close]; [me importIPA]; }],
+            @[L(@"LiveContainer の画面を開く"), @"shippingbox.fill", UIColor.systemBrownColor, ^{ [ws removeFromSuperview]; if (me.onClose) me.onClose(); }]]},
+    ];
+}
+
 - (void)openSettingsFrom:(UIView *)icon {
     for (UIView *v in self.window.subviews)
         if ([v isKindOfClass:LCHSSettings.class]) {
+            LCHSSettings *st = (LCHSSettings *)v;
+            st.sections = [self settingsSectionsFor:st]; // 言語などが古いままにならないように作り直す
+            [st refreshLanguage];
             v.hidden = NO;
             [self.window bringSubviewToFront:v];
             return;
         }
     LCHSSettings *st = [LCHSSettings new];
-    __weak typeof(self) me = self;
-    __weak LCHSSettings *ws = st;
-    NSString *(^pad)(void) = ^NSString *{
-        NSInteger p = [UD integerForKey:kPad];
-        return p < 0 ? @"詰める" : p > 0 ? @"広め" : @"標準";
-    };
-    st.sections = @[
-        @{@"header": @"アプリの起動と表示", @"rows": @[
-            @[@"すべてマルチタスクで開く", @"square.stack.fill", UIColor.systemBlueColor, kForce],
-            @[@"最大化して開く", @"arrow.up.left.and.arrow.down.right", UIColor.systemGreenColor, kMaxKey],
-            @[@"Dock と上部バーを隠す", @"dock.rectangle", UIColor.systemIndigoColor, kHideDock],
-            @[@"アプリ下の余白", @"arrow.up.and.down", UIColor.systemGrayColor, ^{ [me pickBottomPad:^{ [ws reload]; }]; }, pad]]},
-        @{@"header": @"ホーム画面", @"rows": @[
-            @[@"ホーム画面を編集", @"apps.iphone", UIColor.systemPurpleColor, ^{ [ws close]; [me beginEditingHome]; }],
-            @[@"ウィジェットを追加", @"square.grid.2x2.fill", UIColor.systemTealColor, ^{ [ws close]; [me beginEditingHome]; [me addWidget]; }],
-            @[@"削除したアプリを戻す", @"arrow.uturn.backward", UIColor.systemOrangeColor, ^{ [UD removeObjectForKey:kRemoved]; [me reload]; [ws close]; }]]},
-        @{@"header": @"壁紙", @"footer": @"動画は音なしでループし、つなぎ目は1秒ずつフェードします。", @"rows": @[
-            @[@"写真を選ぶ", @"photo.fill", UIColor.systemCyanColor, ^{ [me pickWallpaper]; }],
-            @[@"動画を選ぶ", @"film.fill", UIColor.systemPinkColor, ^{ [me pickVideo]; }],
-            @[@"標準の壁紙に戻す", @"trash.fill", UIColor.systemRedColor, ^{ [me resetWallpaper]; }]]},
-        @{@"header": @"LiveContainer", @"rows": @[
-            @[@"IPA をインポート", @"square.and.arrow.down.fill", UIColor.systemBlueColor, ^{ [ws close]; [me importIPA]; }],
-            @[@"LiveContainer の画面を開く", @"shippingbox.fill", UIColor.systemBrownColor, ^{ [ws removeFromSuperview]; if (me.onClose) me.onClose(); }]]},
-    ];
+    st.sections = [self settingsSectionsFor:st];
     [st openFrom:[icon convertRect:icon.bounds toView:self.window] in:self.window];
 }
 
+- (void)pickLanguage:(LCHSSettings *)st {
+    UIAlertController *al = [UIAlertController alertControllerWithTitle:L(@"言語") message:nil preferredStyle:UIAlertControllerStyleAlert];
+    __weak typeof(self) me = self;
+    __weak LCHSSettings *ws = st;
+    NSArray *codes = @[@"ja", @"en", @"zh-Hans"];
+    NSArray *names = @[@"日本語", @"English", @"简体中文"];
+    for (NSInteger i = 0; i < 3; i++) {
+        NSString *code = codes[i];
+        NSString *title = [LCHSLanguage() isEqualToString:code] ? [names[i] stringByAppendingString:@" ✓"] : names[i];
+        [al addAction:[UIAlertAction actionWithTitle:title style:UIAlertActionStyleDefault handler:^(UIAlertAction *a) {
+            [UD setObject:code forKey:kLang];
+            [NSNotificationCenter.defaultCenter postNotificationName:kLangChanged object:nil];
+            [me refreshLanguage];
+            ws.sections = [me settingsSectionsFor:ws];
+            [ws refreshLanguage];
+        }]];
+    }
+    [al addAction:[UIAlertAction actionWithTitle:L(@"キャンセル") style:UIAlertActionStyleCancel handler:nil]];
+    [LCHSTopVC(self) presentViewController:al animated:YES completion:nil];
+}
+
+// 言語切替をホーム全体へ即反映する(設定画面とバーは呼び出し側/通知で更新)
+- (void)refreshLanguage {
+    _search.attributedPlaceholder = [[NSAttributedString alloc] initWithString:L(@"🔍 アプリライブラリ")
+        attributes:@{NSForegroundColorAttributeName: [UIColor colorWithWhite:1 alpha:0.85]}];
+    [_done setTitle:L(@"完了") forState:UIControlStateNormal];
+    _add.accessibilityLabel = L(@"ウィジェットや IPA を追加");
+    [self reload];
+    [self buildLibrary];
+    [self refreshWidgets];
+}
+
 - (void)pickBottomPad:(void (^)(void))done {
-    UIAlertController *al = [UIAlertController alertControllerWithTitle:@"アプリ下の余白" message:@"アプリの下のメニューの位置を調整します。" preferredStyle:UIAlertControllerStyleAlert];
-    NSArray *titles = @[@"詰める", @"標準", @"広め"];
+    UIAlertController *al = [UIAlertController alertControllerWithTitle:L(@"アプリ下の余白") message:L(@"アプリの下のメニューの位置を調整します。") preferredStyle:UIAlertControllerStyleAlert];
+    NSArray *titles = @[L(@"詰める"), L(@"標準"), L(@"広め")];
     for (NSInteger i = 0; i < 3; i++) {
         NSInteger pad = [@[@-14, @0, @10][i] integerValue];
         NSString *title = [UD integerForKey:kPad] == pad ? [titles[i] stringByAppendingString:@" ✓"] : titles[i];
         [al addAction:[UIAlertAction actionWithTitle:title style:UIAlertActionStyleDefault handler:^(UIAlertAction *a) { [UD setInteger:pad forKey:kPad]; done(); }]];
     }
-    [al addAction:[UIAlertAction actionWithTitle:@"キャンセル" style:UIAlertActionStyleCancel handler:nil]];
+    [al addAction:[UIAlertAction actionWithTitle:L(@"キャンセル") style:UIAlertActionStyleCancel handler:nil]];
     [LCHSTopVC(self) presentViewController:al animated:YES completion:nil];
 }
 
 - (void)addWidget {
-    UIAlertController *al = [UIAlertController alertControllerWithTitle:@"追加" message:nil preferredStyle:UIAlertControllerStyleAlert];
+    UIAlertController *al = [UIAlertController alertControllerWithTitle:L(@"追加") message:nil preferredStyle:UIAlertControllerStyleAlert];
     __weak typeof(self) me = self;
     for (NSString *type in @[@"clock", @"date", @"battery", @"storage", @"photo"])
         [al addAction:[UIAlertAction actionWithTitle:LCHSWidgetName(type) style:UIAlertActionStyleDefault handler:^(UIAlertAction *a) { [me insertWidget:type]; }]];
-    [al addAction:[UIAlertAction actionWithTitle:@"IPA をインポート" style:UIAlertActionStyleDefault handler:^(UIAlertAction *a) { [me importIPA]; }]];
-    [al addAction:[UIAlertAction actionWithTitle:@"キャンセル" style:UIAlertActionStyleCancel handler:nil]];
+    [al addAction:[UIAlertAction actionWithTitle:L(@"IPA をインポート") style:UIAlertActionStyleDefault handler:^(UIAlertAction *a) { [me importIPA]; }]];
+    [al addAction:[UIAlertAction actionWithTitle:L(@"キャンセル") style:UIAlertActionStyleCancel handler:nil]];
     [LCHSTopVC(self) presentViewController:al animated:YES completion:nil];
 }
 - (void)importIPA {
@@ -837,7 +1045,7 @@ static UIImage *LCHSBadge(NSString *symbol, UIColor *color) {
     if (![@[@"ipa", @"tipa"] containsObject:src.pathExtension.lowercaseString]) {
         NSString *name = [self storeVideo:src];
         if (name) [self useVideo:name];
-        else [self showError:@"動画を読み込めませんでした"];
+        else [self showError:L(@"動画を読み込めませんでした")];
         return;
     }
     NSFileManager *fm = NSFileManager.defaultManager;
@@ -879,7 +1087,7 @@ static UIImage *LCHSBadge(NSString *symbol, UIColor *color) {
     _apps = LCHSScanApps();
     LCHSApp *settings = [LCHSApp new];
     settings.folder = kSettingsID;
-    settings.name = @"ホーム設定";
+    settings.name = L(@"ホーム設定");
     NSMutableArray *ids = [[_apps valueForKey:@"folder"] mutableCopy];
     [ids addObject:kSettingsID];
     _settings = settings;
@@ -892,7 +1100,7 @@ static UIImage *LCHSBadge(NSString *symbol, UIColor *color) {
         for (NSString *f in g[@"apps"])
             if ([ids containsObject:f] && ![removed containsObject:f]) [list addObject:f];
         if (list.count >= 2) {
-            self->_groups[fid] = [@{@"name": g[@"name"] ?: @"フォルダ", @"apps": list} mutableCopy];
+            self->_groups[fid] = [@{@"name": g[@"name"] ?: L(@"フォルダ"), @"apps": list} mutableCopy];
             [grouped addObjectsFromArray:list];
         } else if (list.count == 1) solo[fid] = list[0];
     }];
@@ -952,7 +1160,7 @@ static UIImage *LCHSBadge(NSString *symbol, UIColor *color) {
 - (LCHSApp *)groupApp:(NSString *)fid {
     LCHSApp *a = [LCHSApp new];
     a.folder = fid;
-    a.name = _groups[fid][@"name"] ?: @"フォルダ";
+    a.name = _groups[fid][@"name"] ?: L(@"フォルダ");
     NSArray *list = _groups[fid][@"apps"];
     a.custom = [[[UIGraphicsImageRenderer alloc] initWithSize:CGSizeMake(120, 120)] imageWithActions:^(UIGraphicsImageRendererContext *c) {
         [[UIColor colorWithWhite:0.85 alpha:0.45] setFill];
@@ -987,7 +1195,7 @@ static UIImage *LCHSBadge(NSString *symbol, UIColor *color) {
         [_dockIDs removeObject:app];
     } else {
         fid = [@"@f:" stringByAppendingString:NSUUID.UUID.UUIDString];
-        _groups[fid] = [@{@"name": [self appFor:target].category ?: @"フォルダ", @"apps": @[target, app]} mutableCopy];
+        _groups[fid] = [@{@"name": [self appFor:target].category ?: L(@"フォルダ"), @"apps": @[target, app]} mutableCopy];
         [_order removeObject:app];
         [_dockIDs removeObject:app];
         NSUInteger i = [list indexOfObject:target];
@@ -1052,10 +1260,10 @@ static UIImage *LCHSBadge(NSString *symbol, UIColor *color) {
 }
 
 - (void)renameGroup:(NSString *)fid {
-    UIAlertController *al = [UIAlertController alertControllerWithTitle:@"フォルダ名" message:nil preferredStyle:UIAlertControllerStyleAlert];
+    UIAlertController *al = [UIAlertController alertControllerWithTitle:L(@"フォルダ名") message:nil preferredStyle:UIAlertControllerStyleAlert];
     [al addTextFieldWithConfigurationHandler:^(UITextField *t) { t.text = self->_groups[fid][@"name"]; }];
     __weak UIAlertController *wa = al;
-    [al addAction:[UIAlertAction actionWithTitle:@"保存" style:UIAlertActionStyleDefault handler:^(UIAlertAction *a) {
+    [al addAction:[UIAlertAction actionWithTitle:L(@"保存") style:UIAlertActionStyleDefault handler:^(UIAlertAction *a) {
         NSString *name = wa.textFields.firstObject.text;
         if (!name.length || !self->_groups[fid]) return;
         BOOL open = self->_folder != nil;
@@ -1065,18 +1273,18 @@ static UIImage *LCHSBadge(NSString *symbol, UIColor *color) {
         [self arrange:NO];
         if (open) [self openGroup:fid];
     }]];
-    [al addAction:[UIAlertAction actionWithTitle:@"キャンセル" style:UIAlertActionStyleCancel handler:nil]];
+    [al addAction:[UIAlertAction actionWithTitle:L(@"キャンセル") style:UIAlertActionStyleCancel handler:nil]];
     [LCHSTopVC(self) presentViewController:al animated:YES completion:nil];
 }
 
 // 長押しメニューからフォルダに入れる(ドラッグしなくてもよいように)
 - (void)chooseGroupFor:(NSString *)app {
-    UIAlertController *al = [UIAlertController alertControllerWithTitle:@"フォルダに入れる" message:nil preferredStyle:UIAlertControllerStyleAlert];
+    UIAlertController *al = [UIAlertController alertControllerWithTitle:L(@"フォルダに入れる") message:nil preferredStyle:UIAlertControllerStyleAlert];
     for (NSString *fid in _groups)
         [al addAction:[UIAlertAction actionWithTitle:_groups[fid][@"name"] style:UIAlertActionStyleDefault handler:^(UIAlertAction *a) { [self merge:app into:fid]; }]];
-    [al addAction:[UIAlertAction actionWithTitle:@"新規フォルダ" style:UIAlertActionStyleDefault handler:^(UIAlertAction *a) {
+    [al addAction:[UIAlertAction actionWithTitle:L(@"新規フォルダ") style:UIAlertActionStyleDefault handler:^(UIAlertAction *a) {
         NSString *fid = [@"@f:" stringByAppendingString:NSUUID.UUID.UUIDString];
-        self->_groups[fid] = [@{@"name": @"フォルダ", @"apps": @[app]} mutableCopy];
+        self->_groups[fid] = [@{@"name": L(@"フォルダ"), @"apps": @[app]} mutableCopy];
         NSMutableArray *list = [self->_dockIDs containsObject:app] ? self->_dockIDs : self->_order;
         NSUInteger i = [list indexOfObject:app];
         if (i == NSNotFound) return;
@@ -1085,11 +1293,11 @@ static UIImage *LCHSBadge(NSString *symbol, UIColor *color) {
         [self arrange:YES];
         [self pickSecondApp:fid];
     }]];
-    [al addAction:[UIAlertAction actionWithTitle:@"キャンセル" style:UIAlertActionStyleCancel handler:nil]];
+    [al addAction:[UIAlertAction actionWithTitle:L(@"キャンセル") style:UIAlertActionStyleCancel handler:nil]];
     [LCHSTopVC(self) presentViewController:al animated:YES completion:nil];
 }
 - (void)pickSecondApp:(NSString *)fid {
-    UIAlertController *al = [UIAlertController alertControllerWithTitle:@"一緒に入れるアプリ" message:nil preferredStyle:UIAlertControllerStyleActionSheet];
+    UIAlertController *al = [UIAlertController alertControllerWithTitle:L(@"一緒に入れるアプリ") message:nil preferredStyle:UIAlertControllerStyleActionSheet];
     for (NSString *f in [_order arrayByAddingObjectsFromArray:_dockIDs]) {
         if ([f hasPrefix:@"@"]) continue;
         [al addAction:[UIAlertAction actionWithTitle:[self appFor:f].name style:UIAlertActionStyleDefault handler:^(UIAlertAction *a) {
@@ -1097,7 +1305,7 @@ static UIImage *LCHSBadge(NSString *symbol, UIColor *color) {
             [self renameGroup:fid];
         }]];
     }
-    [al addAction:[UIAlertAction actionWithTitle:@"キャンセル" style:UIAlertActionStyleCancel handler:^(UIAlertAction *a) {
+    [al addAction:[UIAlertAction actionWithTitle:L(@"キャンセル") style:UIAlertActionStyleCancel handler:^(UIAlertAction *a) {
         [self tidyGroup:fid];
         [self save];
         [self arrange:YES];
@@ -1342,18 +1550,18 @@ static UIImage *LCHSBadge(NSString *symbol, UIColor *color) {
     NSString *iid = item.itemID;
     NSMutableArray *t = [NSMutableArray array], *a = [NSMutableArray array];
     if ([item isKindOfClass:LCHSWidget.class]) {
-        [t addObject:@"サイズを変更"]; [a addObject:^{ [me resizeWidget:iid]; }];
-        [t addObject:@"ウィジェットを削除"]; [a addObject:^{ [me removeID:iid]; }];
+        [t addObject:L(@"サイズを変更")]; [a addObject:^{ [me resizeWidget:iid]; }];
+        [t addObject:L(@"ウィジェットを削除")]; [a addObject:^{ [me removeID:iid]; }];
     } else if ([iid hasPrefix:@"@f:"]) {
-        [t addObject:@"名前を変更"]; [a addObject:^{ [me renameGroup:iid]; }];
-        [t addObject:@"フォルダを解除"]; [a addObject:^{ [me dissolveGroup:iid]; }];
+        [t addObject:L(@"名前を変更")]; [a addObject:^{ [me renameGroup:iid]; }];
+        [t addObject:L(@"フォルダを解除")]; [a addObject:^{ [me dissolveGroup:iid]; }];
     } else if (![iid isEqualToString:kSettingsID]) {
         LCHSApp *app = ((LCHSIcon *)item).app;
-        [t addObject:@"アプリ情報 (Bundle ID)"]; [a addObject:^{ LCHSShowInfo(app, me); }];
-        [t addObject:@"フォルダに入れる"]; [a addObject:^{ [me chooseGroupFor:iid]; }];
-        [t addObject:@"ホーム画面から削除"]; [a addObject:^{ [me removeID:iid]; }];
+        [t addObject:L(@"アプリ情報 (Bundle ID)")]; [a addObject:^{ LCHSShowInfo(app, me); }];
+        [t addObject:L(@"フォルダに入れる")]; [a addObject:^{ [me chooseGroupFor:iid]; }];
+        [t addObject:L(@"ホーム画面から削除")]; [a addObject:^{ [me removeID:iid]; }];
     }
-    [t addObject:@"ホーム画面を編集"]; [a addObject:^{ [me beginEditingHome]; }];
+    [t addObject:L(@"ホーム画面を編集")]; [a addObject:^{ [me beginEditingHome]; }];
     _popup = [LCHSMenu new];
     [_popup showIn:self near:[item convertRect:item.bounds toView:self] titles:t actions:a];
 }
@@ -1594,7 +1802,7 @@ static UIImage *LCHSBadge(NSString *symbol, UIColor *color) {
         [appInfo patchExecAndSignIfNeedWithCompletionHandler:^(BOOL ok, NSString *err) {
             dispatch_async(dispatch_get_main_queue(), ^{
                 (void)appInfo; // 署名が終わるまで保持
-                if (!ok) { [me showError:err ?: @"署名に失敗しました"]; return; }
+                if (!ok) { [me showError:err ?: L(@"署名に失敗しました")]; return; }
                 [UD setObject:app.folder forKey:@"selected"];
                 [UD setObject:uuid forKey:@"selectedContainer"];
                 [(id)utils launchMultitaskGuestApp:app.name completionHandler:^(NSNumber *pid, NSError *e) {
@@ -1606,7 +1814,7 @@ static UIImage *LCHSBadge(NSString *symbol, UIColor *color) {
     };
     if (!app.locked) { go(); return; }
     LAContext *ctx = [LAContext new];
-    [ctx evaluatePolicy:LAPolicyDeviceOwnerAuthentication localizedReason:[app.name stringByAppendingString:@" を開く"] reply:^(BOOL ok, NSError *e) {
+    [ctx evaluatePolicy:LAPolicyDeviceOwnerAuthentication localizedReason:[NSString stringWithFormat:L(@"%@ を開く"), app.name] reply:^(BOOL ok, NSError *e) {
         if (ok) dispatch_async(dispatch_get_main_queue(), go);
     }];
 }
@@ -1631,7 +1839,7 @@ static UIImage *LCHSBadge(NSString *symbol, UIColor *color) {
     [v addSubview:iv];
     [w addSubview:v];
     CGRect full = w.bounds;
-    full.size.height -= LCHSBarHeight(w);
+    full.size.height -= LCHSBarReserved(w);
     [UIView animateWithDuration:0.45 delay:0 usingSpringWithDamping:0.88 initialSpringVelocity:0 options:UIViewAnimationOptionAllowUserInteraction animations:^{
         v.frame = full;
         v.layer.cornerRadius = 0;
@@ -1667,7 +1875,7 @@ static UIImage *LCHSBadge(NSString *symbol, UIColor *color) {
 }
 
 - (void)showError:(NSString *)msg {
-    UIAlertController *al = [UIAlertController alertControllerWithTitle:@"失敗しました" message:msg preferredStyle:UIAlertControllerStyleAlert];
+    UIAlertController *al = [UIAlertController alertControllerWithTitle:L(@"失敗しました") message:msg preferredStyle:UIAlertControllerStyleAlert];
     [al addAction:[UIAlertAction actionWithTitle:@"OK" style:UIAlertActionStyleDefault handler:nil]];
     [LCHSTopVC(self) presentViewController:al animated:YES completion:nil];
 }
@@ -1754,7 +1962,7 @@ static UIImage *LCHSBadge(NSString *symbol, UIColor *color) {
     NSMutableArray *titles = [NSMutableArray array], *groups = [NSMutableArray array];
     NSArray *recent = [_apps sortedArrayUsingComparator:^NSComparisonResult(LCHSApp *a, LCHSApp *b) { return [b.added compare:a.added]; }];
     if (recent.count) {
-        [titles addObject:@"最近追加した項目"];
+        [titles addObject:L(@"最近追加した項目")];
         [groups addObject:[recent subarrayWithRange:NSMakeRange(0, MIN(7, recent.count))]];
     }
     NSMutableDictionary<NSString *, NSMutableArray *> *cats = [NSMutableDictionary dictionary];
@@ -1763,8 +1971,8 @@ static UIImage *LCHSBadge(NSString *symbol, UIColor *color) {
         [cats[a.category] addObject:a];
     }
     for (NSString *k in [cats.allKeys sortedArrayUsingComparator:^NSComparisonResult(NSString *a, NSString *b) {
-            if ([a isEqualToString:@"その他"]) return NSOrderedDescending;
-            if ([b isEqualToString:@"その他"]) return NSOrderedAscending;
+            if ([a isEqualToString:L(@"その他")]) return NSOrderedDescending;
+            if ([b isEqualToString:L(@"その他")]) return NSOrderedAscending;
             NSUInteger na = cats[a].count, nb = cats[b].count;
             return na > nb ? NSOrderedAscending : na < nb ? NSOrderedDescending : [a compare:b];
         }]) {
@@ -1794,7 +2002,7 @@ static UIImage *LCHSBadge(NSString *symbol, UIColor *color) {
         if (list.count > 4) { // 右下は小アイコン4つ。タップでフォルダを開く
             UIButton *more = [UIButton buttonWithType:UIButtonTypeCustom];
             more.frame = CGRectMake(pad * 2 + cell, pad * 2 + cell, cell, cell);
-            more.accessibilityLabel = [title stringByAppendingString:@"をすべて表示"];
+            more.accessibilityLabel = [NSString stringWithFormat:L(@"%@をすべて表示"), title];
             CGFloat s = (cell - 8) / 2;
             for (NSInteger k = 0; k < MIN(4, (NSInteger)list.count - 3); k++) {
                 UIImageView *m = [[UIImageView alloc] initWithImage:list[k + 3].icon];
@@ -1830,7 +2038,7 @@ static UIImage *LCHSBadge(NSString *symbol, UIColor *color) {
     [f addSubview:dim];
     UIButton *bg = [UIButton buttonWithType:UIButtonTypeCustom];
     bg.frame = f.bounds;
-    bg.accessibilityLabel = @"閉じる";
+    bg.accessibilityLabel = L(@"閉じる");
     [bg addTarget:self action:@selector(closeFolder) forControlEvents:UIControlEventTouchUpInside];
     [f addSubview:bg];
 
@@ -1874,7 +2082,7 @@ static UIImage *LCHSBadge(NSString *symbol, UIColor *color) {
         UIButton *rename = [UIButton buttonWithType:UIButtonTypeSystem];
         rename.frame = CGRectMake((W + pw) / 2 - 40, top - 52, 40, 40);
         rename.tintColor = UIColor.whiteColor;
-        rename.accessibilityLabel = @"フォルダ名を変更";
+        rename.accessibilityLabel = L(@"フォルダ名を変更");
         [rename setImage:[UIImage systemImageNamed:@"pencil"] forState:UIControlStateNormal];
         __weak typeof(self) me = self;
         [rename addAction:[UIAction actionWithHandler:^(UIAction *a) { [me renameGroup:fid]; }] forControlEvents:UIControlEventTouchUpInside];
@@ -1914,15 +2122,15 @@ static UIImage *LCHSBadge(NSString *symbol, UIColor *color) {
     NSString *fid = i.view.accessibilityIdentifier;
     if ([fid hasPrefix:@"@f:"])
         return [UIContextMenuConfiguration configurationWithIdentifier:nil previewProvider:nil actionProvider:^UIMenu *(NSArray *s) {
-            UIAction *out = [UIAction actionWithTitle:@"フォルダから出す" image:[UIImage systemImageNamed:@"arrow.up.forward.square"] identifier:nil handler:^(UIAction *a) { [me takeOut:app.folder from:fid]; }];
-            UIAction *info = [UIAction actionWithTitle:@"アプリ情報 (Bundle ID)" image:[UIImage systemImageNamed:@"info.circle"] identifier:nil handler:^(UIAction *a) { LCHSShowInfo(app, me); }];
+            UIAction *out = [UIAction actionWithTitle:L(@"フォルダから出す") image:[UIImage systemImageNamed:@"arrow.up.forward.square"] identifier:nil handler:^(UIAction *a) { [me takeOut:app.folder from:fid]; }];
+            UIAction *info = [UIAction actionWithTitle:L(@"アプリ情報 (Bundle ID)") image:[UIImage systemImageNamed:@"info.circle"] identifier:nil handler:^(UIAction *a) { LCHSShowInfo(app, me); }];
             return [UIMenu menuWithTitle:app.name children:@[info, out]];
         }];
     return [UIContextMenuConfiguration configurationWithIdentifier:nil previewProvider:nil actionProvider:^UIMenu *(NSArray *s) {
-        UIAction *home = [UIAction actionWithTitle:@"ホーム画面に追加" image:[UIImage systemImageNamed:@"plus.square"] identifier:nil handler:^(UIAction *a) { [me addToHome:app dock:NO]; }];
-        UIAction *dock = [UIAction actionWithTitle:@"Dock に追加" image:[UIImage systemImageNamed:@"dock.rectangle"] identifier:nil handler:^(UIAction *a) { [me addToHome:app dock:YES]; }];
+        UIAction *home = [UIAction actionWithTitle:L(@"ホーム画面に追加") image:[UIImage systemImageNamed:@"plus.square"] identifier:nil handler:^(UIAction *a) { [me addToHome:app dock:NO]; }];
+        UIAction *dock = [UIAction actionWithTitle:L(@"Dock に追加") image:[UIImage systemImageNamed:@"dock.rectangle"] identifier:nil handler:^(UIAction *a) { [me addToHome:app dock:YES]; }];
         if ([me dockIsFull]) dock.attributes = UIMenuElementAttributesDisabled;
-        UIAction *info = [UIAction actionWithTitle:@"アプリ情報 (Bundle ID)" image:[UIImage systemImageNamed:@"info.circle"] identifier:nil handler:^(UIAction *a) { LCHSShowInfo(app, me); }];
+        UIAction *info = [UIAction actionWithTitle:L(@"アプリ情報 (Bundle ID)") image:[UIImage systemImageNamed:@"info.circle"] identifier:nil handler:^(UIAction *a) { LCHSShowInfo(app, me); }];
         return [UIMenu menuWithTitle:app.name children:@[info, home, dock]];
     }];
 }
@@ -1942,9 +2150,9 @@ static UIImage *LCHSBadge(NSString *symbol, UIColor *color) {
     [LCHSTopVC(self) presentViewController:p animated:YES completion:nil];
 }
 - (void)pickVideo {
-    UIAlertController *al = [UIAlertController alertControllerWithTitle:@"動画の壁紙" message:nil preferredStyle:UIAlertControllerStyleAlert];
+    UIAlertController *al = [UIAlertController alertControllerWithTitle:L(@"動画の壁紙") message:nil preferredStyle:UIAlertControllerStyleAlert];
     __weak typeof(self) me = self;
-    [al addAction:[UIAlertAction actionWithTitle:@"写真ライブラリから" style:UIAlertActionStyleDefault handler:^(UIAlertAction *a) {
+    [al addAction:[UIAlertAction actionWithTitle:L(@"写真ライブラリから") style:UIAlertActionStyleDefault handler:^(UIAlertAction *a) {
         PHPickerConfiguration *c = [PHPickerConfiguration new];
         c.filter = PHPickerFilter.videosFilter;
         c.preferredAssetRepresentationMode = PHPickerConfigurationAssetRepresentationModeCurrent;
@@ -1952,12 +2160,12 @@ static UIImage *LCHSBadge(NSString *symbol, UIColor *color) {
         p.delegate = me;
         [LCHSTopVC(me) presentViewController:p animated:YES completion:nil];
     }]];
-    [al addAction:[UIAlertAction actionWithTitle:@"ファイルから" style:UIAlertActionStyleDefault handler:^(UIAlertAction *a) {
+    [al addAction:[UIAlertAction actionWithTitle:L(@"ファイルから") style:UIAlertActionStyleDefault handler:^(UIAlertAction *a) {
         UIDocumentPickerViewController *p = [[UIDocumentPickerViewController alloc] initForOpeningContentTypes:@[UTTypeMovie] asCopy:YES];
         p.delegate = me;
         [LCHSTopVC(me) presentViewController:p animated:YES completion:nil];
     }]];
-    [al addAction:[UIAlertAction actionWithTitle:@"キャンセル" style:UIAlertActionStyleCancel handler:nil]];
+    [al addAction:[UIAlertAction actionWithTitle:L(@"キャンセル") style:UIAlertActionStyleCancel handler:nil]];
     [LCHSTopVC(self) presentViewController:al animated:YES completion:nil];
 }
 - (void)picker:(PHPickerViewController *)picker didFinishPicking:(NSArray<PHPickerResult *> *)results {
@@ -1969,7 +2177,7 @@ static UIImage *LCHSBadge(NSString *symbol, UIColor *color) {
             NSString *name = url ? [self storeVideo:url] : nil;
             dispatch_async(dispatch_get_main_queue(), ^{
                 if (name) [self useVideo:name];
-                else [self showError:e.localizedDescription ?: @"動画を読み込めませんでした"];
+                else [self showError:e.localizedDescription ?: L(@"動画を読み込めませんでした")];
             });
         }];
         return;
@@ -2123,12 +2331,14 @@ static UIImage *LCHSBadge(NSString *symbol, UIColor *color) {
 
 - (instancetype)init {
     self = [super init];
-    _homeWanted = NO; // 起動直後は LiveContainer の画面のまま
+    _homeWanted = [UD boolForKey:kLaunchHome]; // 設定がオンなら起動直後から独自ホーム
     _shots = [NSMutableDictionary dictionary];
     _backObserved = [NSMutableSet set];
     _closing = [NSHashTable weakObjectsHashTable];
     _insetSent = [NSHashTable weakObjectsHashTable];
     [NSTimer scheduledTimerWithTimeInterval:0.5 target:self selector:@selector(attach) userInfo:nil repeats:YES];
+    [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(barOffsetChanged) name:kBarChanged object:nil];
+    [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(languageChanged) name:kLangChanged object:nil];
     return self;
 }
 
@@ -2182,7 +2392,7 @@ static UIImage *LCHSBadge(NSString *symbol, UIColor *color) {
     _pill = [UIView new];
     _pill.backgroundColor = UIColor.blackColor;
     NSArray *symbols = @[@"arrowtriangle.backward.fill", @"circle.fill", @"square.fill"];
-    NSArray *labels = @[@"戻る", @"ホーム", @"アプリスイッチャー"];
+    NSArray *labels = @[L(@"戻る"), L(@"ホーム"), L(@"アプリスイッチャー")];
     SEL actions[] = {@selector(goBack), @selector(goHome), @selector(toggleSwitcher)};
     for (NSInteger i = 0; i < 3; i++) {
         UIButton *b = [UIButton buttonWithType:UIButtonTypeSystem];
@@ -2197,13 +2407,27 @@ static UIImage *LCHSBadge(NSString *symbol, UIColor *color) {
     }
 }
 
+// オフセット変更を最大化窓の下端にも伝える(シーン更新を再送させる)
+- (void)barOffsetChanged {
+    [_insetSent removeAllObjects];
+    [self layoutBar];
+}
+
+- (void)languageChanged {
+    NSArray *labels = @[L(@"戻る"), L(@"ホーム"), L(@"アプリスイッチャー")];
+    for (NSInteger i = 0; i < 3 && i < (NSInteger)_pill.subviews.count; i++)
+        _pill.subviews[i].accessibilityLabel = labels[i];
+    _toggle.accessibilityLabel = L(@"独自ホームに切り替え");
+    [self layoutBar];
+}
+
 - (void)makeToggle {
     _toggle = [UIButton buttonWithType:UIButtonTypeSystem];
     _toggle.bounds = CGRectMake(0, 0, 40, 40);
     _toggle.backgroundColor = [UIColor colorWithWhite:0.1 alpha:0.7];
     _toggle.layer.cornerRadius = 20;
     _toggle.tintColor = UIColor.whiteColor;
-    _toggle.accessibilityLabel = @"独自ホームに切り替え";
+    _toggle.accessibilityLabel = L(@"独自ホームに切り替え");
     [_toggle setImage:[UIImage systemImageNamed:@"square.grid.2x2.fill"] forState:UIControlStateNormal];
     [_toggle addTarget:self action:@selector(openHome) forControlEvents:UIControlEventTouchUpInside];
     [_toggle addGestureRecognizer:[[UIPanGestureRecognizer alloc] initWithTarget:self action:@selector(dragToggle:)]];
@@ -2222,9 +2446,12 @@ static UIImage *LCHSBadge(NSString *symbol, UIColor *color) {
 }
 
 - (void)layoutBar {
+    if (!_window || !_pill) return;
     CGSize s = _window.bounds.size;
     CGFloat h = LCHSBarHeight(_window);
-    CGRect bar = CGRectMake(0, s.height - h, s.width, h);
+    CGFloat reserved = LCHSBarReserved(_window);
+    // オフセット分だけバーを上下する。上げた時は下の隙間もバーの黒で埋める
+    CGRect bar = CGRectMake(0, s.height - reserved, s.width, MAX(h, reserved));
     if (!CGRectEqualToRect(_pill.frame, bar)) {
         _pill.frame = bar;
         CGFloat w = MIN(s.width / 3, 130);
@@ -2232,7 +2459,7 @@ static UIImage *LCHSBadge(NSString *symbol, UIColor *color) {
             _pill.subviews[i].frame = CGRectMake(s.width / 2 + (i - 1.5) * w, h > 42 ? -5 : 0, w, h); // インジケータがある端末では少し上
     }
     UIView *host = _home.superview;
-    CGRect area = CGRectMake(0, 0, s.width, s.height - h);
+    CGRect area = CGRectMake(0, 0, s.width, s.height - reserved);
     CGRect homeFrame = [host convertRect:area fromView:_window];
     if (host && !CGRectEqualToRect(_home.frame, homeFrame)) _home.frame = homeFrame;
 
@@ -2258,11 +2485,17 @@ static UIImage *LCHSBadge(NSString *symbol, UIColor *color) {
     [_home setVideoActive:!_home.hidden && !maxed && !_switcher && (!st || st.hidden) &&
         UIApplication.sharedApplication.applicationState == UIApplicationStateActive];
 
-    // バーは独自ホームかアプリを表示中だけ。LiveContainer の画面では小さい切り替えボタンにする
+    // バーを隠すのは「LiveContainer 本体の画面」の時だけ。それ以外(独自ホーム/アプリ/
+    // スイッチャー/ホーム設定)は、モーダルが出ていても必ず出す。
+    // 以前は presentedViewController があるだけで隠していたため、独自ホームや
+    // アプリ表示中でもアラート/シート/ピッカーでバーが消えていた。
     BOOL presented = _window.rootViewController.presentedViewController != nil;
-    BOOL active = !_home.hidden || front || _switcher;
-    _pill.hidden = presented || !active;
-    _toggle.hidden = presented || active;
+    BOOL onLiveContainer = _home.hidden && !front && !_switcher && !(st && !st.hidden);
+    _pill.hidden = onLiveContainer;
+    _toggle.hidden = !onLiveContainer || presented;
+    // オフセット変更を設定/スイッチャーの高さにも即反映する
+    if (st) { CGRect f = st.frame; f.size.height = s.height - reserved; st.frame = f; }
+    if (_switcher) { CGRect f = _switcher.frame; f.size = CGSizeMake(s.width, s.height - reserved); _switcher.frame = f; }
 
     CGPoint r = CGPointMake((s.width - 36) / s.width, (s.height - _window.safeAreaInsets.bottom - 110) / s.height);
     NSString *saved = [UD stringForKey:kBtn];
@@ -2298,7 +2531,7 @@ static UIImage *LCHSBadge(NSString *symbol, UIColor *color) {
             scale = MAX(0.1, [[vc valueForKey:@"scaleRatio"] doubleValue]);
             UIEdgeInsets i = [[settings valueForKey:@"peripheryInsets"] UIEdgeInsetsValue];
             if (barHidden) { r.top = w.safeAreaInsets.top; i.top = 0; }
-            r.bottom = LCHSBarHeight(w);
+            r.bottom = LCHSBarReserved(w);
             i.bottom = LCHSAppInset(w) / scale;
             [settings setValue:[NSValue valueWithUIEdgeInsets:i] forKey:@"peripheryInsets"];
             if (w.bounds.size.height > w.bounds.size.width)
@@ -2366,7 +2599,8 @@ static UIImage *LCHSBadge(NSString *symbol, UIColor *color) {
 
 - (UIView *)frontApp {
     UIView *front = nil;
-    for (UIView *w in self.appWindows) if (!w.hidden && w.alpha > 0.5) front = w;
+    // 最大化/最小化アニメーション中は alpha が下がるので、少しでも見えていれば表示中とみなす
+    for (UIView *w in self.appWindows) if (!w.hidden && w.alpha > 0.01) front = w;
     return front;
 }
 
@@ -2437,6 +2671,7 @@ static UIImage *LCHSBadge(NSString *symbol, UIColor *color) {
     _homeWanted = on;
     if (on && _home.hidden) [_home reload];
     _home.hidden = !on;
+    [self layoutBar];
 }
 
 - (void)launched {
@@ -2525,6 +2760,7 @@ static UIImage *LCHSBadge(NSString *symbol, UIColor *color) {
     } completion:^(BOOL f) { [old removeFromSuperview]; }];
     _switcher = nil;
     _cardScroll = nil;
+    [self layoutBar];
 }
 
 - (UIVisualEffect *)glass {
@@ -2538,7 +2774,7 @@ static UIImage *LCHSBadge(NSString *symbol, UIColor *color) {
     [_window endEditing:YES];
     UIVisualEffectView *v = [[UIVisualEffectView alloc] initWithEffect:[UIBlurEffect effectWithStyle:UIBlurEffectStyleSystemUltraThinMaterial]];
     CGRect area = _window.bounds;
-    area.size.height -= LCHSBarHeight(_window);
+    area.size.height -= LCHSBarReserved(_window);
     v.frame = area;
     v.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
     CGFloat W = v.bounds.size.width, H = v.bounds.size.height;
@@ -2547,7 +2783,7 @@ static UIImage *LCHSBadge(NSString *symbol, UIColor *color) {
 
     UIButton *bg = [UIButton buttonWithType:UIButtonTypeCustom];
     bg.frame = v.bounds;
-    bg.accessibilityLabel = @"閉じる";
+    bg.accessibilityLabel = L(@"閉じる");
     bg.backgroundColor = [UIColor colorWithWhite:0 alpha:0.15];
     [bg addTarget:self action:@selector(hideSwitcher) forControlEvents:UIControlEventTouchUpInside];
     [v.contentView addSubview:bg];
@@ -2618,7 +2854,7 @@ static UIImage *LCHSBadge(NSString *symbol, UIColor *color) {
     s.contentSize = CGSizeMake(W + MAX(0, (NSInteger)_cards.count - 1) * _cardStep, ch);
 
     if (!_cardWins.count) {
-        _headName.text = @"起動中のアプリはありません";
+        _headName.text = L(@"起動中のアプリはありません");
         [_headName sizeToFit];
         _headName.center = CGPointMake(W / 2, H / 2);
         _headIcon.hidden = YES;
@@ -2643,7 +2879,7 @@ static UIImage *LCHSBadge(NSString *symbol, UIColor *color) {
     if ([win isKindOfClass:LCHSSettings.class]) {
         LCHSApp *a = [LCHSApp new];
         a.folder = kSettingsID;
-        a.name = @"ホーム設定";
+        a.name = L(@"ホーム設定");
         return a;
     }
     NSString *f = [self folderOf:win];
@@ -2701,7 +2937,7 @@ static UIImage *LCHSBadge(NSString *symbol, UIColor *color) {
     shot.layer.cornerRadius = 28;
     shot.clipsToBounds = YES;
     CGRect full = _window.bounds;
-    full.size.height -= LCHSBarHeight(_window);
+    full.size.height -= LCHSBarReserved(_window);
     dispatch_async(dispatch_get_main_queue(), ^{ // スイッチャーを閉じた後に一番手前へ
         [self->_window addSubview:shot];
         [UIView animateWithDuration:0.3 delay:0 options:UIViewAnimationOptionCurveEaseInOut animations:^{
@@ -2737,6 +2973,7 @@ static UIImage *LCHSBadge(NSString *symbol, UIColor *color) {
     [self minimizeSettings]; // 設定がアプリの上に残らないように
     [[win _viewDelegate] unminimizeWindowPiP];
     [win.superview bringSubviewToFront:win];
+    [self layoutBar];
 }
 
 - (void)swipeClose:(UISwipeGestureRecognizer *)g {
@@ -2870,7 +3107,7 @@ __attribute__((constructor)) static void LCHSInit(void) {
             [UD setBool:YES forKey:kMultiKey];
             [UD setBool:YES forKey:@"LCHSMultitaskInitialized"];
         }
-        [UD registerDefaults:@{kForce: @YES, kHideDock: @YES, kPad: @0}];
+        [UD registerDefaults:@{kForce: @YES, kHideDock: @YES, kPad: @0, kBarOffset: @0, kLaunchHome: @NO}];
         LCHSHookScene();
         if (![UD boolForKey:@"LCHSMaximizeInitialized"]) {
             [UD setBool:YES forKey:kMaxKey];
