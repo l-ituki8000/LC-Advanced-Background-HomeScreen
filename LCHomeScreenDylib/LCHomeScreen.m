@@ -1,4 +1,4 @@
-// LCHomeScreen 0.11.1 - LiveContainer にホーム画面 / アプリライブラリ / スイッチャーを追加する Tweak
+// LCHomeScreen 0.11.5 - LiveContainer にホーム画面 / アプリライブラリ / スイッチャーを追加する Tweak
 // 本体プロセスでのみ動作する。
 // 重要: 独自の UIWindow や子 ViewController は作らない。LiveContainer は
 // 「最初のウィンドウの rootViewController」をアプリ窓の親にするため、別ウィンドウを
@@ -32,6 +32,24 @@ static NSString *const kBarOffset = @"LCHSBarOffset"; // 下部バーのオフ�
 static NSString *const kLaunchHome = @"LCHSLaunchToHome"; // 起動時に独自ホームを開く
 static NSString *const kLangChanged = @"LCHSLanguageChanged";
 static NSString *const kBarChanged = @"LCHSBarOffsetChanged";
+static NSString *const kVersion = @"0.11.5";
+static NSString *const kAutoUpdate = @"LCHSAutoUpdateCheck"; // 起動時に更新を確認する
+static NSString *const kLastUpdateCheck = @"LCHSLastUpdateCheck";
+static NSString *const kCheckUpdate = @"LCHSCheckUpdate"; // 設定画面からの手動確認
+static NSString *const kBarStyle = @"LCHSBarStyle"; // @"glass" / @"floating" / @"black"
+static NSString *const kGoHome = @"LCHSGoHome"; // 設定から完全にホームへ戻る
+
+// "v0.12.1" のようなタグと現在版を数値で比べる。新しい方が大きければ正
+static NSInteger LCHSCompareVersion(NSString *a, NSString *b) {
+    NSArray *pa = [[a stringByTrimmingCharactersInSet:[NSCharacterSet characterSetWithCharactersInString:@"vV "]] componentsSeparatedByString:@"."];
+    NSArray *pb = [[b stringByTrimmingCharactersInSet:[NSCharacterSet characterSetWithCharactersInString:@"vV "]] componentsSeparatedByString:@"."];
+    for (NSUInteger i = 0; i < MAX(pa.count, pb.count); i++) {
+        NSInteger va = i < pa.count ? [pa[i] integerValue] : 0;
+        NSInteger vb = i < pb.count ? [pb[i] integerValue] : 0;
+        if (va != vb) return va > vb ? 1 : -1;
+    }
+    return 0;
+}
 
 static NSString *LCHSLanguage(void) {
     NSString *v = [UD stringForKey:kLang];
@@ -95,6 +113,20 @@ static NSString *LCHSLocalize(NSString *ja) {
             @"Dock に追加": @"Add to Dock", @"動画の壁紙": @"Video Wallpaper",
             @"写真ライブラリから": @"From Photo Library", @"ファイルから": @"From Files",
             @"動画を読み込めませんでした": @"Could not load the video",
+            @"下部バーの見た目": @"Bar Appearance", @"ガラス": @"Glass",
+            @"フローティング": @"Floating", @"黒": @"Black",
+            @"アップデート": @"Update", @"起動時にアップデートを確認": @"Check for Updates on Launch",
+            @"アップデートを確認": @"Check for Updates",
+            @"更新はアプリ内でダウンロードして置き換えます。適用には LiveContainer の再起動が必要です。":
+                @"Updates are downloaded and installed in the app. Restart LiveContainer to apply.",
+            @"LCHomeScreen の更新があります": @"LCHomeScreen Update Available",
+            @"v%@ が利用可能です（現在 v%@）": @"v%@ is available (current v%@)",
+            @"更新": @"Update", @"後で": @"Later", @"ダウンロード中…": @"Downloading…",
+            @"更新をインストールしました": @"Update Installed",
+            @"再起動すると v%@ になります": @"Restart to switch to v%@",
+            @"今すぐ再起動": @"Restart Now", @"更新に失敗しました": @"Update Failed",
+            @"最新バージョンです（v%@）": @"You're up to date (v%@)",
+            @"確認できませんでした": @"Could not check for updates",
             @"戻る": @"Back", @"ホーム": @"Home", @"アプリスイッチャー": @"App Switcher",
             @"独自ホームに切り替え": @"Switch to Custom Home",
             @"起動中のアプリはありません": @"No running apps",
@@ -142,6 +174,20 @@ static NSString *LCHSLocalize(NSString *ja) {
             @"Dock に追加": @"添加到 Dock", @"動画の壁紙": @"视频壁纸",
             @"写真ライブラリから": @"从照片图库", @"ファイルから": @"从文件",
             @"動画を読み込めませんでした": @"无法加载视频",
+            @"下部バーの見た目": @"底部栏外观", @"ガラス": @"玻璃",
+            @"フローティング": @"悬浮", @"黒": @"黑色",
+            @"アップデート": @"更新", @"起動時にアップデートを確認": @"启动时检查更新",
+            @"アップデートを確認": @"检查更新",
+            @"更新はアプリ内でダウンロードして置き換えます。適用には LiveContainer の再起動が必要です。":
+                @"更新将在应用内下载并替换。需要重启 LiveContainer 才能生效。",
+            @"LCHomeScreen の更新があります": @"LCHomeScreen 有可用更新",
+            @"v%@ が利用可能です（現在 v%@）": @"v%@ 已发布（当前 v%@）",
+            @"更新": @"更新", @"後で": @"稍后", @"ダウンロード中…": @"正在下载…",
+            @"更新をインストールしました": @"更新已安装",
+            @"再起動すると v%@ になります": @"重启后将切换到 v%@",
+            @"今すぐ再起動": @"立即重启", @"更新に失敗しました": @"更新失败",
+            @"最新バージョンです（v%@）": @"已是最新版本（v%@）",
+            @"確認できませんでした": @"无法检查更新",
             @"戻る": @"返回", @"ホーム": @"主屏幕", @"アプリスイッチャー": @"应用切换器",
             @"独自ホームに切り替え": @"切换到自定义主屏幕",
             @"起動中のアプリはありません": @"没有正在运行的应用",
@@ -240,7 +286,7 @@ static UIImage *LCHSGearIcon(void) {
 }
 
 @interface LCHSApp : NSObject
-@property NSString *folder, *path, *name, *category;
+@property NSString *folder, *path, *name, *category, *bundleId;
 @property NSDate *added;
 @property BOOL locked;
 @property UIImage *custom; // フォルダ用の合成アイコン
@@ -310,6 +356,7 @@ static NSArray<LCHSApp *> *LCHSScanApps(void) {
             LCHSApp *a = [LCHSApp new];
             a.folder = folder;
             a.path = path;
+            a.bundleId = info[@"CFBundleIdentifier"];
             a.locked = [lc[@"isLocked"] boolValue];
             a.name = info[@"CFBundleDisplayName"] ?: info[@"CFBundleName"] ?: folder.stringByDeletingPathExtension;
             a.category = LCHSCategory(info);
@@ -623,7 +670,7 @@ static UIImage *LCHSBadge(NSString *symbol, UIColor *color) {
     name.textAlignment = NSTextAlignmentCenter;
     name.autoresizingMask = UIViewAutoresizingFlexibleWidth;
     UILabel *sub = [[UILabel alloc] initWithFrame:CGRectMake(0, 122, W, 20)];
-    sub.text = @"LCHomeScreen 0.11.1";
+    sub.text = @"LCHomeScreen 0.11.5";
     sub.font = [UIFont systemFontOfSize:13];
     sub.textColor = UIColor.secondaryLabelColor;
     sub.textAlignment = NSTextAlignmentCenter;
@@ -944,16 +991,32 @@ static UIImage *LCHSBadge(NSString *symbol, UIColor *color) {
             @[L(@"アプリ下の余白"), @"arrow.up.and.down", UIColor.systemGrayColor, ^{ [me pickBottomPad:^{ [ws reload]; }]; }, pad]]},
         @{@"header": L(@"下部バーと言語"), @"rows": @[
             @[L(@"下部バーのオフセット"), @"slider.horizontal.3", UIColor.systemTealColor, @"@barOffset"],
-            @[L(@"言語"), @"globe", UIColor.systemBlueColor, ^{ [me pickLanguage:ws]; }, ^{ return LCHSLanguageName(); }]]},
+            @[L(@"言語"), @"globe", UIColor.systemBlueColor, ^{ [me pickLanguage:ws]; }, ^{ return LCHSLanguageName(); }],
+            @[L(@"下部バーの見た目"), @"paintpalette.fill", UIColor.systemPinkColor, ^{ [me pickBarStyle:ws]; },
+              ^{ NSString *v = [UD stringForKey:kBarStyle];
+                 return L([v isEqualToString:@"floating"] ? @"フローティング" : [v isEqualToString:@"black"] ? @"黒" : @"ガラス"); }]]},
         @{@"header": L(@"ホーム画面"), @"footer": L(@"次回 LiveContainer を起動した時に、このホーム画面から始まります。"), @"rows": @[
             @[L(@"起動時にこの画面を開く"), @"house.fill", UIColor.systemBlueColor, kLaunchHome],
-            @[L(@"ホーム画面を編集"), @"apps.iphone", UIColor.systemPurpleColor, ^{ [ws close]; [me beginEditingHome]; }],
-            @[L(@"ウィジェットを追加"), @"square.grid.2x2.fill", UIColor.systemTealColor, ^{ [ws close]; [me beginEditingHome]; [me addWidget]; }],
-            @[L(@"削除したアプリを戻す"), @"arrow.uturn.backward", UIColor.systemOrangeColor, ^{ [UD removeObjectForKey:kRemoved]; [me reload]; [ws close]; }]]},
+            // スイッチャー経由で設定に来た場合、元のアプリ窓が手前に残っている。
+            // 先に全アプリを最小化して完全にホームへ戻ってから編集に入る
+            @[L(@"ホーム画面を編集"), @"apps.iphone", UIColor.systemPurpleColor, ^{
+                [NSNotificationCenter.defaultCenter postNotificationName:kGoHome object:nil];
+                [ws close]; [me beginEditingHome]; }],
+            @[L(@"ウィジェットを追加"), @"square.grid.2x2.fill", UIColor.systemTealColor, ^{
+                [NSNotificationCenter.defaultCenter postNotificationName:kGoHome object:nil];
+                [ws close]; [me beginEditingHome]; [me addWidget]; }],
+            @[L(@"削除したアプリを戻す"), @"arrow.uturn.backward", UIColor.systemOrangeColor, ^{
+                [NSNotificationCenter.defaultCenter postNotificationName:kGoHome object:nil];
+                [UD removeObjectForKey:kRemoved]; [me reload]; [ws close]; }]]},
         @{@"header": L(@"壁紙"), @"footer": L(@"動画は音なしでループし、つなぎ目は1秒ずつフェードします。"), @"rows": @[
             @[L(@"写真を選ぶ"), @"photo.fill", UIColor.systemCyanColor, ^{ [me pickWallpaper]; }],
             @[L(@"動画を選ぶ"), @"film.fill", UIColor.systemPinkColor, ^{ [me pickVideo]; }],
             @[L(@"標準の壁紙に戻す"), @"trash.fill", UIColor.systemRedColor, ^{ [me resetWallpaper]; }]]},
+        @{@"header": L(@"アップデート"), @"footer": L(@"更新はアプリ内でダウンロードして置き換えます。適用には LiveContainer の再起動が必要です。"), @"rows": @[
+            @[L(@"起動時にアップデートを確認"), @"arrow.triangle.2.circlepath", UIColor.systemGreenColor, kAutoUpdate],
+            @[L(@"アップデートを確認"), @"icloud.and.arrow.down.fill", UIColor.systemBlueColor,
+              ^{ [NSNotificationCenter.defaultCenter postNotificationName:kCheckUpdate object:nil]; },
+              ^{ return [NSString stringWithFormat:@"v%@", kVersion]; }]]},
         @{@"header": @"LiveContainer", @"rows": @[
             @[L(@"IPA をインポート"), @"square.and.arrow.down.fill", UIColor.systemBlueColor, ^{ [ws close]; [me importIPA]; }],
             @[L(@"LiveContainer の画面を開く"), @"shippingbox.fill", UIColor.systemBrownColor, ^{ [ws removeFromSuperview]; if (me.onClose) me.onClose(); }]]},
@@ -990,6 +1053,27 @@ static UIImage *LCHSBadge(NSString *symbol, UIColor *color) {
             [me refreshLanguage];
             ws.sections = [me settingsSectionsFor:ws];
             [ws refreshLanguage];
+        }]];
+    }
+    [al addAction:[UIAlertAction actionWithTitle:L(@"キャンセル") style:UIAlertActionStyleCancel handler:nil]];
+    [LCHSTopVC(self) presentViewController:al animated:YES completion:nil];
+}
+
+// 下部バー(と最大化時の上下の帯)の見た目。黒い帯が浮くという声への対応で、
+// 既定は背景をぼかすガラス。フローティングは丸いピル型、黒は従来表示
+- (void)pickBarStyle:(LCHSSettings *)st {
+    UIAlertController *al = [UIAlertController alertControllerWithTitle:L(@"下部バーの見た目") message:nil preferredStyle:UIAlertControllerStyleAlert];
+    __weak LCHSSettings *ws = st;
+    NSArray *codes = @[@"glass", @"floating", @"black"];
+    NSArray *names = @[L(@"ガラス"), L(@"フローティング"), L(@"黒")];
+    NSString *current = [UD stringForKey:kBarStyle] ?: @"glass";
+    for (NSInteger i = 0; i < 3; i++) {
+        NSString *code = codes[i];
+        NSString *title = [current isEqualToString:code] ? [names[i] stringByAppendingString:@" ✓"] : names[i];
+        [al addAction:[UIAlertAction actionWithTitle:title style:UIAlertActionStyleDefault handler:^(UIAlertAction *a) {
+            [UD setObject:code forKey:kBarStyle];
+            [NSNotificationCenter.defaultCenter postNotificationName:kBarChanged object:nil];
+            [ws reload];
         }]];
     }
     [al addAction:[UIAlertAction actionWithTitle:L(@"キャンセル") style:UIAlertActionStyleCancel handler:nil]];
@@ -1783,6 +1867,13 @@ static UIImage *LCHSBadge(NSString *symbol, UIColor *color) {
     [self closeFolder];
     LCHSApp *app = icon.app;
     if (self.focusRunning && self.focusRunning(app.folder)) return;
+    // 窓が出る前の連打で同じアプリを二重起動しない(スイッチャーに2枚出る/
+    // 同じコンテナの二重起動で LiveProcess 側が落ちる原因になる)
+    static NSMutableDictionary<NSString *, NSDate *> *launching;
+    if (!launching) launching = [NSMutableDictionary dictionary];
+    NSDate *last = launching[app.folder];
+    if (last && -last.timeIntervalSinceNow < 4) return;
+    launching[app.folder] = NSDate.date;
     NSDictionary *lc = [NSDictionary dictionaryWithContentsOfFile:[app.path stringByAppendingPathComponent:@"LCAppInfo.plist"]];
     NSString *uuid = lc[@"LCDataUUID"];
     Class utils = NSClassFromString(@"LCUtils"), infoCls = NSClassFromString(@"LCAppInfo");
@@ -2300,6 +2391,8 @@ static UIImage *LCHSBadge(NSString *symbol, UIColor *color) {
 @implementation LCHSController {
     LCHSHomeView *_home;
     UIView *_pill, *_switcher;
+    UIVisualEffectView *_pillBg, *_pillBackdrop;
+    UIView *_pillHairline;
     __weak UIWindow *_window;
     BOOL _homeWanted;
     NSMutableDictionary<NSString *, UIView *> *_shots; // データUUID → 直近の画面
@@ -2316,6 +2409,10 @@ static UIImage *LCHSBadge(NSString *symbol, UIColor *color) {
     NSHashTable<UIView *> *_closing, *_insetSent;
     NSTimeInterval _lastHomeTap;
     CGFloat _cardStep;
+    UIView *_updateBanner;
+    NSDictionary *_pendingUpdate; // @{version, url}
+    NSTimer *_bannerTimer;
+    BOOL _updateBusy;
 }
 
 - (UIView *)windowHost {
@@ -2339,6 +2436,8 @@ static UIImage *LCHSBadge(NSString *symbol, UIColor *color) {
     [NSTimer scheduledTimerWithTimeInterval:0.5 target:self selector:@selector(attach) userInfo:nil repeats:YES];
     [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(barOffsetChanged) name:kBarChanged object:nil];
     [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(languageChanged) name:kLangChanged object:nil];
+    [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(checkForUpdateManual) name:kCheckUpdate object:nil];
+    [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(returnHomeCompletely) name:kGoHome object:nil];
     return self;
 }
 
@@ -2360,8 +2459,7 @@ static UIImage *LCHSBadge(NSString *symbol, UIColor *color) {
     if (!_home) {
         _home = [[LCHSHomeView alloc] initWithFrame:window.bounds];
         _home.autoresizingMask = UIViewAutoresizingNone;
-        _curtain = [UIView new];
-        _curtain.backgroundColor = UIColor.blackColor;
+        _curtain = [[UIVisualEffectView alloc] initWithEffect:[UIBlurEffect effectWithStyle:UIBlurEffectStyleSystemUltraThinMaterialDark]];
         _curtain.hidden = YES;
         __weak typeof(self) me = self;
         _home.onClose = ^{ [me showLiveContainer]; };
@@ -2370,6 +2468,11 @@ static UIImage *LCHSBadge(NSString *symbol, UIColor *color) {
         [self makeBar];
         [self makeToggle];
         [self setHomeVisible:_homeWanted];
+        if ([UD boolForKey:kAutoUpdate] &&
+            NSDate.date.timeIntervalSince1970 - [UD doubleForKey:kLastUpdateCheck] > 6 * 3600)
+            dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(2 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+                [self checkForUpdate:NO];
+            });
     }
     // ホームはアプリ窓(windowHostingView)のすぐ下 = デスクトップの位置
     if (host.superview) {
@@ -2390,13 +2493,25 @@ static UIImage *LCHSBadge(NSString *symbol, UIColor *color) {
 
 - (void)makeBar {
     _pill = [UIView new];
-    _pill.backgroundColor = UIColor.blackColor;
+    _pill.backgroundColor = UIColor.clearColor;
+    // フローティング時、ピルの周りの隙間から LiveContainer の UI が
+    // そのまま見えないよう、端まで少し拡張した背景を敷く
+    _pillBackdrop = [[UIVisualEffectView alloc] initWithEffect:nil];
+    _pillBackdrop.userInteractionEnabled = NO;
+    [_pill addSubview:_pillBackdrop];
+    _pillBg = [[UIVisualEffectView alloc] initWithEffect:nil];
+    _pillBg.clipsToBounds = YES;
+    [_pill addSubview:_pillBg];
+    _pillHairline = [UIView new];
+    _pillHairline.backgroundColor = [UIColor colorWithWhite:1 alpha:0.18];
+    [_pill addSubview:_pillHairline];
     NSArray *symbols = @[@"arrowtriangle.backward.fill", @"circle.fill", @"square.fill"];
     NSArray *labels = @[L(@"戻る"), L(@"ホーム"), L(@"アプリスイッチャー")];
     SEL actions[] = {@selector(goBack), @selector(goHome), @selector(toggleSwitcher)};
     for (NSInteger i = 0; i < 3; i++) {
         UIButton *b = [UIButton buttonWithType:UIButtonTypeSystem];
-        b.tintColor = [UIColor colorWithWhite:0.85 alpha:1];
+        b.tag = 10 + i;
+        b.tintColor = [UIColor colorWithWhite:0.92 alpha:1];
         b.accessibilityLabel = labels[i];
         [b setImage:[UIImage systemImageNamed:symbols[i] withConfiguration:[UIImageSymbolConfiguration configurationWithPointSize:16]]
            forState:UIControlStateNormal];
@@ -2415,8 +2530,8 @@ static UIImage *LCHSBadge(NSString *symbol, UIColor *color) {
 
 - (void)languageChanged {
     NSArray *labels = @[L(@"戻る"), L(@"ホーム"), L(@"アプリスイッチャー")];
-    for (NSInteger i = 0; i < 3 && i < (NSInteger)_pill.subviews.count; i++)
-        _pill.subviews[i].accessibilityLabel = labels[i];
+    for (NSInteger i = 0; i < 3; i++)
+        [_pill viewWithTag:10 + i].accessibilityLabel = labels[i];
     _toggle.accessibilityLabel = L(@"独自ホームに切り替え");
     [self layoutBar];
 }
@@ -2445,19 +2560,58 @@ static UIImage *LCHSBadge(NSString *symbol, UIColor *color) {
         [UD setObject:NSStringFromCGPoint(CGPointMake(_toggle.center.x / s.width, _toggle.center.y / s.height)) forKey:kBtn];
 }
 
+// 上下の帯を真っ黒にせず、背景(壁紙/アプリ)をぼかした素材にして色を馴染ませる
+- (void)applyBarStyleWithHeight:(CGFloat)h width:(CGFloat)width {
+    NSString *style = [UD stringForKey:kBarStyle] ?: @"glass";
+    BOOL black = [style isEqualToString:@"black"];
+    BOOL floating = [style isEqualToString:@"floating"];
+    Class glassCls = NSClassFromString(@"UIGlassEffect"); // iOS 26 以降の Liquid Glass
+    UIVisualEffect *effect = black ? nil :
+        (glassCls ? [glassCls new] : [UIBlurEffect effectWithStyle:UIBlurEffectStyleSystemUltraThinMaterialDark]);
+    _pillBg.effect = effect;
+    _pillBg.backgroundColor = black ? UIColor.blackColor : UIColor.clearColor;
+    _pillBg.layer.cornerCurve = kCACornerCurveContinuous;
+    _pillBg.layer.cornerRadius = floating ? (h - 10) / 2 : 0;
+    _pillBg.layer.borderWidth = floating && !black ? 0.5 : 0;
+    _pillBg.layer.borderColor = [UIColor colorWithWhite:1 alpha:0.22].CGColor;
+    _pillBg.frame = floating ? CGRectMake(14, 5, width - 28, h - 10) : _pill.bounds;
+    // 背景はピルより端部を拡張し、上端はグラデーションで馴染ませる
+    _pillBackdrop.hidden = !floating;
+    if (floating) {
+        _pillBackdrop.effect = [UIBlurEffect effectWithStyle:UIBlurEffectStyleSystemUltraThinMaterialDark];
+        CGFloat bh = _pill.bounds.size.height + 14;
+        _pillBackdrop.frame = CGRectMake(-8, -14, width + 16, bh);
+        CAGradientLayer *fade = [CAGradientLayer layer];
+        fade.frame = _pillBackdrop.bounds;
+        fade.colors = @[(id)[UIColor colorWithWhite:0 alpha:0].CGColor,
+                        (id)[UIColor colorWithWhite:0 alpha:1].CGColor];
+        fade.locations = @[@0, @0.4];
+        _pillBackdrop.layer.mask = fade;
+    }
+    _pillHairline.hidden = floating || black;
+    _pillHairline.frame = CGRectMake(0, 0, width, 0.5);
+    // 最大化時の上下の帯(黒幕)も同じ素材にそろえる
+    if ([_curtain isKindOfClass:UIVisualEffectView.class]) {
+        ((UIVisualEffectView *)_curtain).effect = effect;
+        _curtain.backgroundColor = black ? UIColor.blackColor : UIColor.clearColor;
+    }
+    CGFloat bw = floating ? width - 28 : width;
+    CGFloat w = MIN(bw / 3, 130);
+    for (NSInteger i = 0; i < 3; i++)
+        [_pill viewWithTag:10 + i].frame = floating
+            ? CGRectMake(width / 2 + (i - 1.5) * w, 5, w, h - 10)
+            : CGRectMake(width / 2 + (i - 1.5) * w, h > 42 ? -5 : 0, w, h); // インジケータがある端末では少し上
+}
+
 - (void)layoutBar {
     if (!_window || !_pill) return;
     CGSize s = _window.bounds.size;
     CGFloat h = LCHSBarHeight(_window);
     CGFloat reserved = LCHSBarReserved(_window);
-    // オフセット分だけバーを上下する。上げた時は下の隙間もバーの黒で埋める
+    // オフセット分だけバーを上下する。上げた時は下の隙間もバーの背景で埋める
     CGRect bar = CGRectMake(0, s.height - reserved, s.width, MAX(h, reserved));
-    if (!CGRectEqualToRect(_pill.frame, bar)) {
-        _pill.frame = bar;
-        CGFloat w = MIN(s.width / 3, 130);
-        for (NSInteger i = 0; i < 3; i++)
-            _pill.subviews[i].frame = CGRectMake(s.width / 2 + (i - 1.5) * w, h > 42 ? -5 : 0, w, h); // インジケータがある端末では少し上
-    }
+    _pill.frame = bar;
+    [self applyBarStyleWithHeight:h width:s.width];
     UIView *host = _home.superview;
     CGRect area = CGRectMake(0, 0, s.width, s.height - reserved);
     CGRect homeFrame = [host convertRect:area fromView:_window];
@@ -2508,6 +2662,236 @@ static UIImage *LCHSBadge(NSString *symbol, UIColor *color) {
     if (_toggle.superview != _window) [_window addSubview:_toggle];
     else if (!_toggle.hidden) [_window bringSubviewToFront:_toggle];
     if (_window.subviews.lastObject != _pill && !_pill.hidden) [_window addSubview:_pill];
+    if (_updateBanner) [_window bringSubviewToFront:_updateBanner];
+}
+
+#pragma mark - Update (GitHub Releases)
+
+- (void)checkForUpdateManual { [self checkForUpdate:YES]; }
+
+- (void)checkForUpdate:(BOOL)manual {
+    if (_updateBusy) return;
+    _updateBusy = YES;
+    [UD setDouble:NSDate.date.timeIntervalSince1970 forKey:kLastUpdateCheck];
+    NSURL *url = [NSURL URLWithString:@"https://api.github.com/repos/l-ituki8000/LC-Advanced-Background-HomeScreen/releases/latest"];
+    NSMutableURLRequest *req = [NSMutableURLRequest requestWithURL:url cachePolicy:NSURLRequestReloadIgnoringLocalCacheData timeoutInterval:15];
+    [req setValue:@"application/vnd.github+json" forHTTPHeaderField:@"Accept"];
+    [req setValue:[@"LCHomeScreen/" stringByAppendingString:kVersion] forHTTPHeaderField:@"User-Agent"];
+    __weak typeof(self) me = self;
+    [[NSURLSession.sharedSession dataTaskWithRequest:req completionHandler:^(NSData *data, NSURLResponse *resp, NSError *err) {
+        dispatch_async(dispatch_get_main_queue(), ^{
+            LCHSController *strong = me;
+            if (!strong) return;
+            strong->_updateBusy = NO;
+            NSDictionary *json = data ? [NSJSONSerialization JSONObjectWithData:data options:0 error:nil] : nil;
+            NSString *tag = [json[@"tag_name"] description];
+            NSString *version = [tag stringByTrimmingCharactersInSet:[NSCharacterSet characterSetWithCharactersInString:@"vV "]];
+            NSString *assetURL = nil;
+            for (NSDictionary *a in json[@"assets"])
+                if ([a[@"name"] isEqualToString:@"LCHomeScreen.dylib"]) assetURL = a[@"browser_download_url"];
+            if (err || !version.length || !assetURL) {
+                if (manual) [me showUpdateAlert:L(@"確認できませんでした") message:err.localizedDescription];
+                return;
+            }
+            if (LCHSCompareVersion(version, kVersion) > 0) {
+                strong->_pendingUpdate = @{@"version": version, @"url": assetURL};
+                [me showUpdateBanner];
+            } else if (manual) {
+                [me showUpdateAlert:[NSString stringWithFormat:L(@"最新バージョンです（v%@）"), kVersion] message:nil];
+            }
+        });
+    }] resume];
+}
+
+- (void)showUpdateAlert:(NSString *)title message:(NSString *)message {
+    UIAlertController *al = [UIAlertController alertControllerWithTitle:title message:message preferredStyle:UIAlertControllerStyleAlert];
+    [al addAction:[UIAlertAction actionWithTitle:@"OK" style:UIAlertActionStyleDefault handler:nil]];
+    [LCHSTopVC(_window) presentViewController:al animated:YES completion:nil];
+}
+
+// アプリ内通知風バナー(上から降りてくるカード)
+- (void)showUpdateBanner {
+    [self dismissUpdateBanner:NO];
+    if (!_window || !_pendingUpdate) return;
+    CGFloat W = _window.bounds.size.width, top = _window.safeAreaInsets.top + 8;
+    UIVisualEffectView *banner = [[UIVisualEffectView alloc] initWithEffect:[UIBlurEffect effectWithStyle:UIBlurEffectStyleSystemMaterial]];
+    banner.frame = CGRectMake(12, top, W - 24, 78);
+    banner.autoresizingMask = UIViewAutoresizingFlexibleWidth;
+    banner.layer.cornerRadius = 24;
+    banner.layer.cornerCurve = kCACornerCurveContinuous;
+    banner.clipsToBounds = YES;
+    banner.layer.shadowOpacity = 0.25;
+    banner.layer.shadowRadius = 16;
+    banner.layer.shadowOffset = CGSizeMake(0, 6);
+    UIImageView *icon = [[UIImageView alloc] initWithImage:LCHSGearIcon()];
+    icon.frame = CGRectMake(14, 17, 44, 44);
+    icon.layer.cornerRadius = 11;
+    icon.layer.cornerCurve = kCACornerCurveContinuous;
+    icon.clipsToBounds = YES;
+    [banner.contentView addSubview:icon];
+    UILabel *title = [[UILabel alloc] initWithFrame:CGRectMake(70, 12, W - 24 - 70 - 150, 22)];
+    title.tag = 1;
+    title.font = [UIFont systemFontOfSize:15 weight:UIFontWeightSemibold];
+    title.textColor = UIColor.labelColor;
+    title.adjustsFontSizeToFitWidth = YES;
+    title.minimumScaleFactor = 0.7;
+    title.text = L(@"LCHomeScreen の更新があります");
+    [banner.contentView addSubview:title];
+    UILabel *sub = [[UILabel alloc] initWithFrame:CGRectMake(70, 36, W - 24 - 70 - 150, 20)];
+    sub.tag = 2;
+    sub.font = [UIFont systemFontOfSize:13];
+    sub.textColor = UIColor.secondaryLabelColor;
+    sub.adjustsFontSizeToFitWidth = YES;
+    sub.minimumScaleFactor = 0.7;
+    sub.text = [NSString stringWithFormat:L(@"v%@ が利用可能です（現在 v%@）"), _pendingUpdate[@"version"], kVersion];
+    [banner.contentView addSubview:sub];
+    UIButton *later = [UIButton buttonWithType:UIButtonTypeSystem];
+    later.tag = 3;
+    later.frame = CGRectMake(W - 24 - 148, 22, 62, 34);
+    later.autoresizingMask = UIViewAutoresizingFlexibleLeftMargin;
+    [later setTitle:L(@"後で") forState:UIControlStateNormal];
+    [later addTarget:self action:@selector(dismissUpdateBannerAnimated) forControlEvents:UIControlEventTouchUpInside];
+    [banner.contentView addSubview:later];
+    UIButton *update = [UIButton buttonWithType:UIButtonTypeSystem];
+    update.tag = 4;
+    update.frame = CGRectMake(W - 24 - 82, 22, 68, 34);
+    update.autoresizingMask = UIViewAutoresizingFlexibleLeftMargin;
+    update.backgroundColor = UIColor.systemBlueColor;
+    update.tintColor = UIColor.whiteColor;
+    update.layer.cornerRadius = 17;
+    update.titleLabel.font = [UIFont systemFontOfSize:15 weight:UIFontWeightSemibold];
+    [update setTitle:L(@"更新") forState:UIControlStateNormal];
+    [update addTarget:self action:@selector(startUpdateDownload) forControlEvents:UIControlEventTouchUpInside];
+    [banner.contentView addSubview:update];
+    UIActivityIndicatorView *spinner = [[UIActivityIndicatorView alloc] initWithActivityIndicatorStyle:UIActivityIndicatorViewStyleMedium];
+    spinner.tag = 5;
+    spinner.center = CGPointMake(W - 24 - 48, 39);
+    spinner.autoresizingMask = UIViewAutoresizingFlexibleLeftMargin;
+    spinner.hidden = YES;
+    [banner.contentView addSubview:spinner];
+    _updateBanner = banner;
+    [_window addSubview:banner];
+    banner.transform = CGAffineTransformMakeTranslation(0, -(top + 90));
+    banner.alpha = 0;
+    [UIView animateWithDuration:0.45 delay:0 usingSpringWithDamping:0.85 initialSpringVelocity:0
+                        options:UIViewAnimationOptionAllowUserInteraction animations:^{
+        banner.transform = CGAffineTransformIdentity;
+        banner.alpha = 1;
+    } completion:nil];
+    [_bannerTimer invalidate];
+    _bannerTimer = [NSTimer scheduledTimerWithTimeInterval:12 target:self selector:@selector(dismissUpdateBannerAnimated) userInfo:nil repeats:NO];
+}
+
+- (void)dismissUpdateBannerAnimated { [self dismissUpdateBanner:YES]; }
+- (void)dismissUpdateBanner:(BOOL)animated {
+    [_bannerTimer invalidate];
+    _bannerTimer = nil;
+    UIView *banner = _updateBanner;
+    _updateBanner = nil;
+    if (!banner) return;
+    if (!animated) { [banner removeFromSuperview]; return; }
+    [UIView animateWithDuration:0.3 animations:^{
+        banner.transform = CGAffineTransformMakeTranslation(0, -140);
+        banner.alpha = 0;
+    } completion:^(BOOL f) { [banner removeFromSuperview]; }];
+}
+
+- (void)setBannerTitle:(NSString *)title sub:(NSString *)sub busy:(BOOL)busy {
+    if (!_updateBanner) return;
+    ((UILabel *)[_updateBanner viewWithTag:1]).text = title;
+    ((UILabel *)[_updateBanner viewWithTag:2]).text = sub;
+    [_updateBanner viewWithTag:3].hidden = busy;
+    [_updateBanner viewWithTag:4].hidden = busy;
+    UIActivityIndicatorView *spinner = (UIActivityIndicatorView *)[_updateBanner viewWithTag:5];
+    spinner.hidden = !busy;
+    if (busy) [spinner startAnimating]; else [spinner stopAnimating];
+}
+
+- (void)startUpdateDownload {
+    if (_updateBusy || !_pendingUpdate) return;
+    _updateBusy = YES;
+    [_bannerTimer invalidate];
+    [self setBannerTitle:L(@"LCHomeScreen の更新があります") sub:L(@"ダウンロード中…") busy:YES];
+    NSURL *url = [NSURL URLWithString:_pendingUpdate[@"url"]];
+    NSString *version = _pendingUpdate[@"version"];
+    __weak typeof(self) me = self;
+    [[NSURLSession.sharedSession dataTaskWithURL:url completionHandler:^(NSData *data, NSURLResponse *resp, NSError *err) {
+        dispatch_async(dispatch_get_main_queue(), ^{
+            LCHSController *strong = me;
+            if (!strong) return;
+            strong->_updateBusy = NO;
+            NSString *problem = err.localizedDescription;
+            if (!problem && ![me installUpdateData:data version:version]) problem = @"LCHomeScreen.dylib";
+            if (problem) {
+                [me setBannerTitle:L(@"更新に失敗しました") sub:problem busy:NO];
+                UIButton *later = (UIButton *)[strong->_updateBanner viewWithTag:3];
+                [later setTitle:L(@"閉じる") forState:UIControlStateNormal];
+                [strong->_updateBanner viewWithTag:4].hidden = YES;
+                return;
+            }
+            strong->_pendingUpdate = nil;
+            [me setBannerTitle:L(@"更新をインストールしました")
+                           sub:[NSString stringWithFormat:L(@"再起動すると v%@ になります"), version] busy:NO];
+            UIButton *restart = (UIButton *)[strong->_updateBanner viewWithTag:4];
+            [restart setTitle:L(@"今すぐ再起動") forState:UIControlStateNormal];
+            [restart removeTarget:me action:@selector(startUpdateDownload) forControlEvents:UIControlEventTouchUpInside];
+            [restart addTarget:me action:@selector(restartForUpdate) forControlEvents:UIControlEventTouchUpInside];
+        });
+    }] resume];
+}
+
+- (void)restartForUpdate { exit(0); }
+
+// ダウンロードした dylib を検証して、今読み込まれているファイルと
+// App Group 側のコピーを置き換える。成功したら YES(適用は再起動後)
+- (BOOL)installUpdateData:(NSData *)data version:(NSString *)version {
+    if (data.length < 50000) return NO;
+    const uint8_t *bytes = data.bytes;
+    if (!(bytes[0] == 0xcf && bytes[1] == 0xfa && bytes[2] == 0xed && bytes[3] == 0xfe)) return NO; // Mach-O 64
+    uint32_t cpu = 0;
+    memcpy(&cpu, bytes + 4, 4);
+    if (cpu != 0x0100000c) return NO; // arm64
+    if (![data rangeOfData:[version dataUsingEncoding:NSUTF8StringEncoding] options:0
+                     range:NSMakeRange(0, data.length)].length) return NO; // 版が一致しない物は入れない
+    Dl_info info;
+    if (!dladdr((const void *)&LCHSCompareVersion, &info) || !info.dli_fname) return NO;
+    NSString *ownPath = @(info.dli_fname);
+    NSMutableArray<NSString *> *targets = [NSMutableArray arrayWithObject:ownPath];
+    Class shared = NSClassFromString(@"LCSharedUtils");
+    if ([shared respondsToSelector:@selector(appGroupPath)]) {
+        NSURL *group = [shared appGroupPath];
+        if (group) {
+            NSString *dst = [[group.path stringByAppendingPathComponent:@"LiveContainer/Tweaks"]
+                             stringByAppendingPathComponent:@"LCHomeScreen.dylib"];
+            if (![dst isEqualToString:ownPath]) [targets addObject:dst];
+        }
+    }
+    NSFileManager *fm = NSFileManager.defaultManager;
+    // 現在版を Documents に退避(戻せるように)
+    NSString *backup = [LCHSDocs() stringByAppendingPathComponent:
+                        [NSString stringWithFormat:@"LCHomeScreen-backup-%@.dylib", kVersion]];
+    [fm removeItemAtPath:backup error:nil];
+    [fm copyItemAtPath:ownPath toPath:backup error:nil];
+    BOOL ownDone = NO;
+    for (NSString *target in targets) {
+        NSString *dir = target.stringByDeletingLastPathComponent;
+        [fm createDirectoryAtPath:dir withIntermediateDirectories:YES attributes:nil error:nil];
+        NSString *tmp = [dir stringByAppendingPathComponent:@".LCHomeScreen-update.tmp"];
+        [fm removeItemAtPath:tmp error:nil];
+        if (![data writeToFile:tmp atomically:NO]) continue;
+        [fm setAttributes:@{NSFilePosixPermissions: @0755} ofItemAtPath:tmp error:nil];
+        if (rename(tmp.fileSystemRepresentation, target.fileSystemRepresentation) == 0) {
+            if ([target isEqualToString:ownPath]) ownDone = YES;
+        } else {
+            [fm removeItemAtPath:tmp error:nil];
+        }
+    }
+    if (!ownDone) { // 置き換えられなかったら Documents に残して手動インポートできるようにする
+        NSString *saved = [LCHSDocs() stringByAppendingPathComponent:
+                           [NSString stringWithFormat:@"LCHomeScreen-%@.dylib", version]];
+        [data writeToFile:saved atomically:YES];
+    }
+    return ownDone;
 }
 
 // 最大化した窓はバーの上で終わらせる(アプリの作りに関係なく、バーに隠れる部分が出ない)。
@@ -2653,6 +3037,15 @@ static UIImage *LCHSBadge(NSString *symbol, UIColor *color) {
     if (arriving) [_home animateInFromFirstPage:YES];
 }
 
+// 設定の「ホーム画面を編集」などから呼ぶ。スイッチャーで切り替えた元の
+// アプリ窓が手前に残っていても、全て最小化してホームを最前面の状態にする
+- (void)returnHomeCompletely {
+    [self hideSwitcher];
+    [self minimizeAll];
+    [self setHomeVisible:YES];
+    [self layoutBar];
+}
+
 // ■
 - (void)toggleSwitcher {
     if (_switcher) { [self hideSwitcher]; return; }
@@ -2733,9 +3126,21 @@ static UIImage *LCHSBadge(NSString *symbol, UIColor *color) {
     for (UIView *v in self.appWindows) [[v _viewDelegate] minimizeWindow];
 }
 
+// 窓側が返すのは bundleId、ホーム側の識別子はフォルダ名("X.app")で、
+// そのまま比べると一致せず起動中アプリを再起動してしまう。bundleId で照合する
+- (BOOL)window:(UIView *)win matchesFolder:(NSString *)folder {
+    NSString *bundle = [self folderOf:win];
+    if (!bundle.length || !folder.length) return NO;
+    if ([bundle isEqualToString:folder] ||
+        [bundle isEqualToString:folder.stringByDeletingPathExtension] ||
+        [[bundle stringByAppendingString:@".app"] isEqualToString:folder]) return YES;
+    for (LCHSApp *a in LCHSScanApps())
+        if ([a.folder isEqualToString:folder]) return [a.bundleId isEqualToString:bundle];
+    return NO;
+}
 - (BOOL)focusFolder:(NSString *)folder {
     for (UIView *w in self.appWindows)
-        if ([[self folderOf:w] isEqualToString:folder]) { [self focus:w]; return YES; }
+        if ([self window:w matchesFolder:folder]) { [self focus:w]; return YES; }
     return NO;
 }
 
@@ -2745,7 +3150,7 @@ static UIImage *LCHSBadge(NSString *symbol, UIColor *color) {
     UIView *front = nil;
     for (UIView *w in self.appWindows) if (!w.hidden) front = w;
     for (LCHSApp *a in LCHSScanApps())
-        if (front && [a.folder isEqualToString:[self folderOf:front]]) { LCHSShowInfo(a, _window); return; }
+        if (front && [self window:front matchesFolder:a.folder]) { LCHSShowInfo(a, _window); return; }
     [_home openSettingsFrom:_pill];
 }
 
@@ -2789,6 +3194,17 @@ static UIImage *LCHSBadge(NSString *symbol, UIColor *color) {
     [v.contentView addSubview:bg];
 
     _cardWins = [self.appWindows reverseObjectEnumerator].allObjects; // 手前が先頭
+    {   // 万一同じアプリの窓が複数あっても、カードは手前の1枚だけにする
+        NSMutableSet *seen = [NSMutableSet set];
+        NSMutableArray *uniq = [NSMutableArray array];
+        for (UIView *w in _cardWins) {
+            NSString *k = [self folderOf:w] ?: [self keyOf:w] ?: [NSString stringWithFormat:@"%p", w];
+            if ([seen containsObject:k]) continue;
+            [seen addObject:k];
+            [uniq addObject:w];
+        }
+        _cardWins = uniq;
+    }
     if (self.settingsPanel) _cardWins = [@[self.settingsPanel] arrayByAddingObjectsFromArray:_cardWins];
     _cardApps = LCHSScanApps();
     _cards = [NSMutableArray array];
@@ -2882,8 +3298,7 @@ static UIImage *LCHSBadge(NSString *symbol, UIColor *color) {
         a.name = L(@"ホーム設定");
         return a;
     }
-    NSString *f = [self folderOf:win];
-    for (LCHSApp *a in _cardApps) if ([a.folder isEqualToString:f]) return a;
+    for (LCHSApp *a in _cardApps) if ([self window:win matchesFolder:a.folder]) return a;
     return nil;
 }
 
@@ -3107,7 +3522,7 @@ __attribute__((constructor)) static void LCHSInit(void) {
             [UD setBool:YES forKey:kMultiKey];
             [UD setBool:YES forKey:@"LCHSMultitaskInitialized"];
         }
-        [UD registerDefaults:@{kForce: @YES, kHideDock: @YES, kPad: @0, kBarOffset: @0, kLaunchHome: @NO}];
+        [UD registerDefaults:@{kForce: @YES, kHideDock: @YES, kPad: @0, kBarOffset: @0, kLaunchHome: @NO, kAutoUpdate: @YES, kBarStyle: @"glass"}];
         LCHSHookScene();
         if (![UD boolForKey:@"LCHSMaximizeInitialized"]) {
             [UD setBool:YES forKey:kMaxKey];
